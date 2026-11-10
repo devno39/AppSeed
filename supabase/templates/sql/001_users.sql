@@ -62,3 +62,52 @@ $$;
 
 revoke all on function public.delete_my_account() from public;
 grant execute on function public.delete_my_account() to authenticated;
+
+-- =====================================================
+-- daily_activity — one row per user per active day (DAU)
+-- users.last_seen_at is overwritten on every foreground, so past days are lost; this
+-- keeps them. The trigger fires only when the UTC day changes (WHEN), so it costs one
+-- insert per user per day. No client code: UserSessionManager.updateLastSeen already
+-- writes last_seen_at. Reads are service_role / SQL editor only: RLS on, no policy.
+-- Rows go with the account (cascade) — they are personal data.
+-- =====================================================
+create table if not exists public.daily_activity (
+    user_id uuid not null references public.users (user_id) on delete cascade,
+    day     date not null,
+    primary key (user_id, day)
+);
+
+alter table public.daily_activity enable row level security;
+revoke all on public.daily_activity from public, anon, authenticated;
+
+create or replace function public.record_daily_activity()
+returns trigger
+language plpgsql
+security definer
+set search_path = pg_catalog, public
+as $$
+begin
+    insert into public.daily_activity (user_id, day)
+    values (NEW.user_id, (NEW.last_seen_at at time zone 'UTC')::date)
+    on conflict do nothing;
+    return null;
+exception when others then
+    -- Measurement must never fail the user's own row write.
+    return null;
+end;
+$$;
+
+alter function public.record_daily_activity() owner to postgres;
+revoke all on function public.record_daily_activity() from public, anon, authenticated;
+
+drop trigger if exists users_record_daily_activity on public.users;
+create trigger users_record_daily_activity
+    after update of last_seen_at on public.users
+    for each row
+    when (NEW.last_seen_at is not null
+          and (OLD.last_seen_at is null
+               or (OLD.last_seen_at at time zone 'UTC')::date <> (NEW.last_seen_at at time zone 'UTC')::date))
+    execute function public.record_daily_activity();
+
+-- Daily active users, last two weeks:
+--   select day, count(*) from public.daily_activity group by 1 order by 1 desc limit 14;

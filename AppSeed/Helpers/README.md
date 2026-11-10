@@ -93,7 +93,8 @@ the session locally must set it too, or it is routed twice.
 
 - `updateLastSeen()` writes at most once per 5 minutes, and only in the foreground — a silent
   push's background launch is not an open. It writes with `reportsError: false`: nobody is
-  looking at an alert for it.
+  looking at an alert for it. The server turns the first write of each UTC day into a
+  `daily_activity` row (`001_users.sql`), which is the DAU count.
 - `reconcileAfterReconnect()` (the realtime status loop in AppDelegate) refreshes the user at
   most once a minute — every network change drops and rejoins the socket — and posts
   `.realtimeDidReconnect`. Realtime does not replay what changed while the socket was down,

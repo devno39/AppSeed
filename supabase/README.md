@@ -88,11 +88,11 @@ fallback) holds the UI until the app is actually foregrounded:
 
 | Template | Contents |
 |---|---|
-| `001_users.sql` | `public.users` mirror of `auth.users`, own-row RLS, `delete_my_account()` |
+| `001_users.sql` | `public.users` mirror of `auth.users`, own-row RLS, `delete_my_account()`, `daily_activity` (one row per user per active UTC day) |
 | `002_device_tokens_outbox.sql` | Device tokens (with their APNs `environment`) + push outbox |
 | `003_app_config.sql` | Remote config table, `admins` registry, `is_admin()`, admin-only writes, `is_public` pre-auth reads |
 | `004_storage.sql` | Private bucket + owner-scoped storage RLS |
-| `005_storage_purge.sql` | Purge queue (claim/finish), orphan scan, cron wiring |
+| `005_storage_purge.sql` | Purge queue (claim/finish), orphan scan, cron wiring, `cron.job_run_details` retention |
 | `006_premium.sql` | Premium columns + guard trigger (service-role writes only) |
 | `007_items.sql` | Per-user collection: owner RLS, server-stamped `updated_at`, realtime publication |
 | `008_paywall_declines.sql` | Paywall decline answers; write-only through `record_paywall_decline()` (`auth.uid()` server-side), no client reads |
@@ -135,6 +135,12 @@ A replaced avatar is the same trap from the other side: the path is `profile_ima
 and the extension follows the image, so a new picture can leave the old file behind. The
 `users_after_avatar_url_purge` trigger (005) queues every profile image the new `avatar_url` does not
 point at.
+
+### pg_cron
+
+**`cron.job_run_details` is never pruned on its own.** Every run writes a row; a job every few
+seconds filled a 256 MB free-tier database in months and exhausted the disk IO budget. Schedule the
+3-day retention job from `005_storage_purge.sql` alongside the first cron job.
 
 ## Realtime
 

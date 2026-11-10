@@ -249,5 +249,13 @@ commit;
 --                       'x-internal-secret', '<internal-function-secret>'),
 --          body    := '{}'::jsonb) $$);
 --
+-- pg_cron logs every run into cron.job_run_details and nothing prunes it. A job every
+-- few seconds (a push drain) grows it by hundreds of MB and burns the disk IO budget;
+-- keep three days, enough to read a failing job's errors:
+--
+--   select cron.schedule(
+--     'purge-cron-log', '15 3 * * *',
+--     $$ delete from cron.job_run_details where end_time < now() - interval '3 days' $$);
+--
 -- Dry run first — it deletes nothing and reports what it would remove:
 --   curl -X POST .../functions/v1/purge-storage -H 'x-internal-secret: <internal-function-secret>' -d '{"dry_run": true}'
