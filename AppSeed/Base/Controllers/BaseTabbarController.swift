@@ -20,13 +20,9 @@ class BaseTabbarController: UITabBarController, UITabBarControllerDelegate {
     func prepare() {
         let appearance = UITabBarAppearance()
 
-        // iOS 26 Liquid Glass auto-applies on transparent; pre-26 needs the default backdrop blur for legibility.
-        if #available(iOS 26, *) {
-            appearance.configureWithTransparentBackground()
-            appearance.backgroundColor = .clear
-        } else {
-            appearance.configureWithDefaultBackground()
-        }
+        // Liquid Glass auto-applies on a transparent background.
+        appearance.configureWithTransparentBackground()
+        appearance.backgroundColor = .clear
 
         appearance.shadowColor = .clear
         appearance.shadowImage = nil
@@ -35,10 +31,8 @@ class BaseTabbarController: UITabBarController, UITabBarControllerDelegate {
         UITabBar.appearance().scrollEdgeAppearance = appearance
 
         tabBar.isTranslucent = true
-        if #available(iOS 26, *) {
-            tabBar.backgroundColor = .clear
-            tabBar.backgroundImage = UIImage()
-        }
+        tabBar.backgroundColor = .clear
+        tabBar.backgroundImage = UIImage()
         tabBar.shadowImage = UIImage()
     }
 }

@@ -15,7 +15,7 @@ window: what's in the box and how to boot it.
 - **Backend (shelf, wire only if needed):** Firebase (RemoteConfig, Firestore) and the GPT / DALLE / Replicate / Fal.ai Alamofire services. Kept as optional infrastructure, never deleted.
 - **Monetization:** RevenueCat (`IAPHelper` + Paywall scene, weekly→monthly→yearly funnel).
 - **Images:** Kingfisher. **Animation:** Lottie.
-- **Deployment target:** iOS 17.0.
+- **Deployment target:** iOS 26.0 — Liquid Glass is the baseline, there are no pre-26 branches.
 
 ## Targets
 

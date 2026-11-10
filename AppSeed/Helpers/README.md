@@ -51,7 +51,7 @@ Helpers/
 ├── EmojiRenderer.swift         # emoji → outlined UIImage (cached); font metrics cannot size one
 ├── QRHelper.swift, DateHelper.swift, FormatHelper.swift, HapticHelper.swift
 ├── JsonCleaner.swift, TrackingHelper.swift
-└── Logger.swift                # log(_:_:_:) categorized logs
+└── Logger.swift                # log(_:_:_:) → os.Logger (subsystem = bundle id, category = LogType); also in widget + NSE
 ```
 
 ## UserSessionManager

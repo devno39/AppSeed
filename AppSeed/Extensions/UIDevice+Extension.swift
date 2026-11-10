@@ -27,11 +27,9 @@ extension UIDevice {
     }()
 
     static let hasNotch: Bool = {
-        if #available(iOS 11.0, *) {
-            if let windowScene = UIApplication.shared.connectedScenes.first as? UIWindowScene {
-                let top = windowScene.windows.first?.safeAreaInsets.top ?? 0
-                return top > 20
-            }
+        if let windowScene = UIApplication.shared.connectedScenes.first as? UIWindowScene {
+            let top = windowScene.windows.first?.safeAreaInsets.top ?? 0
+            return top > 20
         }
         return false
     }()

@@ -2,7 +2,7 @@
 
 WidgetKit extension. Widgets can't subscribe to realtime — every provider reads App Group snapshots the app wrote (`AppGroupStorage` + `*WidgetMetadata` structs in `AppSeed/Helpers/AppGroup/`), and the app reloads timelines via `WidgetCenter.reloadTimelines(ofKind:)` after each snapshot write (handlers in `AppSeed/Helpers/WidgetSync/`).
 
-`AppGroupStorage.swift` and the `*WidgetMetadata` structs compile into **both** targets (app + widget) — they're referenced explicitly in the widget target's Sources phase (the app's `Helpers` folder is a synchronized group, so the shared files are pulled in per-file rather than by folder).
+`AppGroupStorage.swift`, the `*WidgetMetadata` structs and `Logger.swift` compile into **both** targets (app + widget; `Logger.swift` into the notification service too) — they're referenced explicitly in the widget target's Sources phase (the app's `Helpers` folder is a synchronized group, so the shared files are pulled in per-file rather than by folder).
 
 ## Kinds
 

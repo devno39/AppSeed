@@ -16,6 +16,15 @@ final class PillSearchField: UIView {
     static let height: CGFloat = 40
 
     // MARK: - UI
+    private lazy var glassView: UIVisualEffectView = {
+        let effect = UIGlassEffect(style: .clear)
+        effect.isInteractive = true
+        let view = UIVisualEffectView(effect: effect)
+        view.clipsToBounds = true
+        view.layer.cornerRadius = PillSearchField.height / 2
+        return view
+    }()
+
     private lazy var textField: BaseTextField = {
         let field = BaseTextField()
         field.returnKeyType = .search
@@ -43,7 +52,6 @@ final class PillSearchField: UIView {
         self.placeholder = placeholder
         super.init(frame: .zero)
         draw()
-        setupAppearance()
     }
 
     required init?(coder: NSCoder) {
@@ -65,24 +73,6 @@ final class PillSearchField: UIView {
         textField.resignFirstResponder()
     }
 
-    // MARK: - Appearance
-    private func setupAppearance() {
-        if #available(iOS 26, *) {
-            let effect = UIGlassEffect(style: .clear)
-            effect.isInteractive = true
-            let glass = UIVisualEffectView(effect: effect)
-            glass.clipsToBounds = true
-            glass.layer.cornerRadius = PillSearchField.height / 2
-            insertSubview(glass, at: 0)
-            glass.snp.makeConstraints { $0.edges.equalToSuperview() }
-        } else {
-            backgroundColor = ColorBackground.backgroundSecondary.color
-            layer.cornerRadius = PillSearchField.height / 2
-            layer.borderWidth = 1
-            setBorderColor(ColorBackground.backgroundBorder.color)
-        }
-    }
-
     // MARK: - Actions
     @objc private func textChanged() {
         onTextChanged?()
@@ -92,7 +82,12 @@ final class PillSearchField: UIView {
 // MARK: - Draw
 extension PillSearchField {
     private func draw() {
+        addSubview(glassView)
         addSubview(textField)
+
+        glassView.snp.makeConstraints {
+            $0.edges.equalToSuperview()
+        }
 
         textField.snp.makeConstraints {
             $0.leading.equalToSuperview().offset(20)

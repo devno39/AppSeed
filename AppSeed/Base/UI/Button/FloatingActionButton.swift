@@ -17,7 +17,15 @@ final class FloatingActionButton: UIView {
     static let contentBottomInset: CGFloat = size + contentPaddingAboveFAB
 
     // MARK: - UI
-    private var glassView: UIVisualEffectView?
+    // Nav bar parity: clear interactive glass, brighter than regular.
+    private lazy var glassView: UIVisualEffectView = {
+        let effect = UIGlassEffect(style: .clear)
+        effect.isInteractive = true
+        let view = UIVisualEffectView(effect: effect)
+        view.clipsToBounds = true
+        view.layer.cornerRadius = FloatingActionButton.size / 2
+        return view
+    }()
 
     private lazy var iconView: UIImageView = {
         let view = UIImageView()
@@ -37,7 +45,6 @@ final class FloatingActionButton: UIView {
     // MARK: - Init
     override init(frame: CGRect) {
         super.init(frame: frame)
-        setupAppearance()
         draw()
     }
 
@@ -59,29 +66,10 @@ final class FloatingActionButton: UIView {
     }
 
     func animateIcon(to name: String, color: UIColor) {
-        UIView.transition(with: iconView, duration: 0.2, options: .transitionCrossDissolve) {
-            self.setIcon(name: name, color: color)
-        }
-    }
-
-    // MARK: - Appearance
-    private func setupAppearance() {
-        if #available(iOS 26, *) {
-            // Nav bar parity: clear interactive glass, brighter than regular.
-            let effect = UIGlassEffect(style: .clear)
-            effect.isInteractive = true
-            let glass = UIVisualEffectView(effect: effect)
-            glass.clipsToBounds = true
-            glass.layer.cornerRadius = FloatingActionButton.size / 2
-            addSubview(glass)
-            glass.snp.makeConstraints { $0.edges.equalToSuperview() }
-            glassView = glass
-        } else {
-            backgroundColor = ColorBackground.backgroundSecondary.color
-            layer.cornerRadius = FloatingActionButton.size / 2
-            layer.borderWidth = 1
-            setBorderColor(ColorBackground.backgroundBorder.color)
-        }
+        let symbolConfig = UIImage.SymbolConfiguration(pointSize: 16, weight: .medium)
+        guard let image = UIImage(systemName: name, withConfiguration: symbolConfig) else { return }
+        iconView.setSymbolImage(image.withRenderingMode(.alwaysTemplate), contentTransition: .replace.downUp)
+        iconView.tintColor = color
     }
 
     // MARK: - Actions
@@ -100,10 +88,14 @@ final class FloatingActionButton: UIView {
 // MARK: - Draw
 extension FloatingActionButton {
     private func draw() {
+        addSubview(glassView)
         // Icon inside contentView picks up the system vibrant foreground treatment.
-        let iconHost: UIView = glassView?.contentView ?? self
-        iconHost.addSubview(iconView)
+        glassView.contentView.addSubview(iconView)
         addSubview(button)
+
+        glassView.snp.makeConstraints {
+            $0.edges.equalToSuperview()
+        }
 
         iconView.snp.makeConstraints {
             $0.edges.equalToSuperview()

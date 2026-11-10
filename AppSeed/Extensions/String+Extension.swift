@@ -114,3 +114,10 @@ extension String {
         }
     }
 }
+
+// MARK: - Empty
+extension String {
+    var nilIfEmpty: String? {
+        isEmpty ? nil : self
+    }
+}

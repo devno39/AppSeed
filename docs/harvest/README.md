@@ -152,8 +152,11 @@ complete Sign in with Apple.
 `SUPABASE_URL` / `SUPABASE_ANON_KEY` (xcconfig), Terms and Privacy URLs
 (`Configuration`), the App Group id, `FeedbackHelper`'s endpoint and token, the
 APNs environment variables, `REVENUECAT_AUTH_HEADER`, `IAPHelper.apiKey`,
-`SUPABASE_PROJECT_REF` (`Scripts/supabase_query.sh`), and
-`TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHANNEL_ID`.
+`SUPABASE_PROJECT_REF` (`Scripts/supabase_query.sh`), `APP_STORE_ID`
+(`UIApplication+Extension`), and `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHANNEL_ID`.
+
+`APP_STORE_ID` used to hold CoupleOS's real App Store id, so the seed's rate and update
+links opened another app's store page.
 
 `IAPHelper.apiKey` used to hold a real-looking RevenueCat key carried in from another
 project. It is a placeholder now: a live key belonging to someone else's app silently

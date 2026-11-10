@@ -83,17 +83,10 @@ final class PhotoViewerViewController: BaseViewController<PhotoViewerViewModel, 
     private func setupNavBar() {
         navigationItem.hidesBackButton = true
 
-        let config = UIImage.SymbolConfiguration(pointSize: 16, weight: .medium)
-        let backImage = UIImage(systemName: Symbols.chevron_left.symbolName, withConfiguration: config)
-        let backButton = UIBarButtonItem(image: backImage, style: .plain, target: self, action: #selector(backTapped))
-        backButton.tintColor = ColorText.textPrimary.color
-        navigationItem.leftBarButtonItem = backButton
+        navigationItem.leftBarButtonItem = UIBarButtonItem(symbol: .chevron_left, target: self, action: #selector(backTapped))
 
         guard viewModel?.actions.isNotEmpty == true else { return }
-        let moreImage = UIImage(systemName: Symbols.ellipsis.symbolName, withConfiguration: config)
-        let moreButton = UIBarButtonItem(image: moreImage, style: .plain, target: self, action: #selector(optionsTapped))
-        moreButton.tintColor = ColorText.textPrimary.color
-        navigationItem.rightBarButtonItem = moreButton
+        navigationItem.rightBarButtonItem = UIBarButtonItem(symbol: .ellipsis, target: self, action: #selector(optionsTapped))
     }
 
     private func updateCounter() {

@@ -29,7 +29,7 @@ enum TrackingHelper {
         switch status {
         case .authorized:
             let idfa = ASIdentifierManager.shared().advertisingIdentifier.uuidString
-            log(.info, .tracking, "Takip izni verildi — IDFA: \(idfa)")
+            log(.debug, .tracking, "Takip izni verildi — IDFA: \(idfa)")
         case .denied:
             log(.info, .tracking, "Takip izni reddedildi — Ayarlar'dan açılmalı")
         case .restricted:
