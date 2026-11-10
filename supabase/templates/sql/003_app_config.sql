@@ -6,6 +6,13 @@
 -- SupabaseAppConfigHelper; a small web panel writes them with the public anon key.
 -- All write authority lives in RLS here — never in a client-side secret.
 --
+-- The whole table is readable signed out, and that is the rule: NO SECRETS IN
+-- app_config. The app reads it once, on the splash, before sign-in — so whatever a
+-- signed-in-only row holds, a first install never sees it for its whole first session
+-- (the force-update floor never fires, a panel-switched offer reads as off). Sign-in is
+-- free, so signed-in-only rows hide nothing anyway. A secret belongs in an edge
+-- function's env.
+--
 -- Post-deploy (manual, one-time — the uid isn't known at migration time):
 --   1. Supabase Dashboard → Authentication → Add user (email + password).
 --   2. insert into public.admins (user_id)
@@ -21,10 +28,6 @@ create table if not exists public.app_config (
     value       text not null,
     value_type  text not null default 'string',
     description text,
-    -- Readable before sign-in. The force-update floor must be one of these: the splash
-    -- checks it before auth, and the users who most need forcing are the ones who cannot
-    -- get past login. Everything else stays signed-in-only.
-    is_public   boolean not null default false,
     updated_at  timestamptz not null default now()
 );
 
@@ -57,13 +60,16 @@ revoke all on function public.is_admin() from public;
 grant execute on function public.is_admin() to authenticated;
 
 -- =====================================================
--- RLS — everyone signed in reads, only admins write
+-- RLS — everyone reads, signed in or not; only admins write
 -- =====================================================
 alter table public.app_config enable row level security;
 
 drop policy if exists app_config_read on public.app_config;
 create policy app_config_read on public.app_config
-    for select using (is_public or auth.role() = 'authenticated');
+    for select to anon, authenticated using (true);
+
+-- Earlier versions gated anon reads per row; the column only invited a secret into a row.
+alter table public.app_config drop column if exists is_public;
 
 drop policy if exists app_config_admin_write on public.app_config;
 create policy app_config_admin_write on public.app_config
@@ -89,9 +95,11 @@ create trigger app_config_touch_trg
 -- =====================================================
 -- Seed keys the app already reads
 -- =====================================================
-insert into public.app_config (key, value, value_type, is_public, description) values
-    ('minimum_supported_version', '1.0.0', 'string', true,
-     'Below this app version the force-update gate fires on Splash. Public: read before sign-in.')
+insert into public.app_config (key, value, value_type, description) values
+    ('minimum_supported_version', '1.0.0', 'string',
+     'Below this app version the force-update gate fires on Splash.'),
+    ('one_time_offer_enabled', 'false', 'bool',
+     'Opens the lifetime offer behind the paywall decline sheet (OneTimeOfferManager).')
 on conflict (key) do nothing;
 
 commit;
@@ -105,7 +113,7 @@ commit;
 --   B) After registering an admin, with that admin's JWT:
 --      select public.is_admin();   -- true
 --
---   C) The version floor is readable signed out (this is what the splash does):
+--   C) Every row is readable signed out (this is what the splash does):
 --      set role anon;
---      select key from app_config;      -- minimum_supported_version, nothing else
+--      select key from app_config;      -- all keys
 --      reset role;

@@ -24,70 +24,103 @@ final class ReviewPromptManagerTests: XCTestCase {
         UserDefaultsWrapper.review_session_count = 0
         UserDefaultsWrapper.review_milestone_session_index = 0
         UserDefaultsWrapper.review_shown_count = 0
+        UserDefaultsWrapper.review_opens = 0
+        UserDefaultsWrapper.review_skipped = false
+    }
+
+    private func reachMilestone() {
+        ReviewPromptManager.incrementSession()
+        ReviewPromptManager.recordMilestone()
+    }
+
+    private func open(_ times: Int) {
+        (0..<times).forEach { _ in ReviewPromptManager.recordOpen() }
     }
 
     // MARK: - Gate
     func testDoesNotAskBeforeTheMilestone() {
         (0..<10).forEach { _ in ReviewPromptManager.incrementSession() }
+        open(10)
 
         XCTAssertFalse(ReviewPromptManager.shouldShow())
     }
 
-    func testDoesNotAskOnTheSessionThatReachedTheMilestone() {
-        ReviewPromptManager.incrementSession()
-        ReviewPromptManager.recordMilestone()
+    func testDoesNotAskOnTheOpenThatReachedTheMilestone() {
+        open(3)
+        reachMilestone()
 
-        XCTAssertFalse(ReviewPromptManager.shouldShow())
+        XCTAssertFalse(ReviewPromptManager.shouldShow(), "opens before the milestone do not count")
     }
 
-    func testAsksTwoSessionsAfterTheMilestone() {
-        ReviewPromptManager.incrementSession()
-        ReviewPromptManager.recordMilestone()
-        ReviewPromptManager.incrementSession()
+    func testAsksTwoOpensAfterTheMilestone() {
+        reachMilestone()
+        open(1)
 
-        XCTAssertFalse(ReviewPromptManager.shouldShow(), "one session later is too early")
+        XCTAssertFalse(ReviewPromptManager.shouldShow(), "one open later is too early")
 
-        ReviewPromptManager.incrementSession()
+        open(1)
 
         XCTAssertTrue(ReviewPromptManager.shouldShow())
     }
 
-    func testNeverAsksTwice() {
-        ReviewPromptManager.incrementSession()
-        ReviewPromptManager.recordMilestone()
-        ReviewPromptManager.incrementSession()
-        ReviewPromptManager.incrementSession()
+    // MARK: - Second Chance
+    func testAClosedSheetAsksOnceMoreFiveOpensLater() {
+        reachMilestone()
+        open(2)
         ReviewPromptManager.markShown()
+        open(4)
 
-        (0..<20).forEach { _ in ReviewPromptManager.incrementSession() }
+        XCTAssertFalse(ReviewPromptManager.shouldShow())
+
+        open(1)
+
+        XCTAssertTrue(ReviewPromptManager.shouldShow())
+    }
+
+    func testAnAnswerEndsIt() {
+        reachMilestone()
+        open(2)
+        ReviewPromptManager.markShown()
+        ReviewPromptManager.markAnswered()
+        open(20)
+
+        XCTAssertFalse(ReviewPromptManager.shouldShow())
+    }
+
+    func testNeverAsksAThirdTime() {
+        reachMilestone()
+        open(2)
+        ReviewPromptManager.markShown()
+        open(5)
+        ReviewPromptManager.markShown()
+        open(20)
 
         XCTAssertFalse(ReviewPromptManager.shouldShow())
     }
 
     // MARK: - Milestone
     func testMilestoneIsRecordedOnlyOnce() {
-        ReviewPromptManager.incrementSession()
-        ReviewPromptManager.recordMilestone()
+        reachMilestone()
         let first = UserDefaultsWrapper.review_milestone_session_index
+        open(1)
 
-        ReviewPromptManager.incrementSession()
-        ReviewPromptManager.recordMilestone()
+        reachMilestone()
 
         XCTAssertEqual(UserDefaultsWrapper.review_milestone_session_index, first)
+        XCTAssertEqual(UserDefaultsWrapper.review_opens, 1, "a repeated milestone does not restart the count")
     }
 
-    // The shown flag has to survive sign-out, otherwise a re-signed-in user is asked again.
-    func testClearingMilestoneKeepsTheShownFlag() {
+    // The shown count has to survive sign-out, otherwise a re-signed-in user is asked again.
+    func testClearingMilestoneKeepsTheShownCount() {
         ReviewPromptManager.markShown()
+        ReviewPromptManager.markAnswered()
         ReviewPromptManager.clearMilestoneTracking()
 
         XCTAssertEqual(UserDefaultsWrapper.review_milestone_session_index, 0)
         XCTAssertEqual(UserDefaultsWrapper.review_shown_count, 1)
 
-        ReviewPromptManager.incrementSession()
-        ReviewPromptManager.recordMilestone()
-        ReviewPromptManager.incrementSession()
-        ReviewPromptManager.incrementSession()
+        reachMilestone()
+        open(10)
 
         XCTAssertFalse(ReviewPromptManager.shouldShow())
     }

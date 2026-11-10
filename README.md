@@ -14,8 +14,8 @@ window: what's in the box and how to boot it.
 - **Backend (first-class):** Supabase — Apple Sign-In → Supabase auth, Postgres (RLS + SECURITY DEFINER RPCs), Realtime, Storage.
 - **Backend (shelf, wire only if needed):** Firebase (RemoteConfig, Firestore) and the GPT / DALLE / Replicate / Fal.ai Alamofire services. Kept as optional infrastructure, never deleted.
 - **Monetization:** RevenueCat (`IAPHelper` + Paywall scene, weekly→monthly→yearly funnel).
-- **Images:** Kingfisher. **Animation:** Lottie.
-- **Deployment target:** iOS 17.0.
+- **Images:** Kingfisher. **Animation:** Lottie (linked, unused by the seed itself).
+- **Deployment target:** iOS 26.0 — Liquid Glass is the baseline, there are no pre-26 branches.
 
 ## Targets
 
@@ -93,7 +93,7 @@ account somewhere else.
    xcodebuild -project AppSeed.xcodeproj -scheme AppSeed-develop \
      -destination 'generic/platform=iOS Simulator' build
    Scripts/lint.sh     # the repo is kept at zero violations
-   Scripts/test.sh     # 28 pure-logic tests, no network
+   Scripts/test.sh     # pure-logic tests, no network
    ```
 
 8. **Make it yours.** `Scenes/Main/Items/` is a working feature wired to the `items` table —

@@ -38,11 +38,12 @@ TabBar
 | `Main/Items/` | Per-user collection — **feature golden file** | Tab 1 |
 | `Main/Profile/` | Section-driven settings — **settings golden file** | Tab 2 |
 | `Setup/` | Name + birth-date form flow | TabBar, when setup incomplete |
-| `Paywall/` | Premium sales screen (fullscreen modal) | Profile (premium-gated actions) |
+| `Paywall/` | Premium sales screen (fullscreen modal); `.oneTimeOffer` mode for the lifetime offer | Profile, Home (launch prompts, `appseed://paywall`) |
+| `Paywall/Scenes/PaywallReasonSheet/` | "What held you back?" after the third close; answer only, no swipe | The paywall's own dismissal (`PaywallDismissRoute`) |
 | `QRScanner/` | Camera QR reader, returns the raw string | Ready to use — no call site yet |
 | `PhotoViewer/` | Full-screen zoomable photo pager | Ready to use — no call site yet |
 | `CameraCapture/` | Square photo capture + confirm/retake preview | Ready to use — no call site yet |
-| `ReviewPrompt/` | "Enjoying the app?" sheet before `SKStoreReviewController` | Home, when `ReviewPromptManager.shouldShow()` |
+| `ReviewPrompt/` | "Enjoying the app?" sheet before `AppStore.requestReview` | Home, when `ReviewPromptManager.shouldShow()` |
 
 ## Main tabs (order = tab order)
 
@@ -66,7 +67,7 @@ Every sheet is a full MVVM-R scene (never inline, except the generic action-shee
 | `Feedback` | BottomSheet scene | `Profile/Scenes/Feedback/` | Profile → send feedback |
 | `PermissionSheet` | BottomSheet scene | `Setup/Scenes/PermissionSheet/` | Profile → permissions row, and the launch queue |
 | `ReviewPromptSheet` | BottomSheet scene | `ReviewPrompt/` | Home, from the launch queue |
-| What's New | `BottomSheetBuilder` + `WhatsNewView` | — | Home, from the launch queue, after an update |
+| What's New | `BottomSheetBuilder` with `.info` rows | — | Home, from the launch queue, after an update |
 | Language picker | `BottomSheetBuilder` (inline action sheet) | — | Profile → language row |
 | Theme picker | `BottomSheetBuilder` (inline action sheet) | — | Profile → theme row |
 
@@ -121,11 +122,13 @@ the dismissal, settle rather than mark shown).
 Five prompts in order: permissions → What's New → onboarding paywall → review → scheduled
 paywall. A scene that lands somewhere other than the first tab registers there instead.
 
-`ReviewPromptManager` counts sessions (`incrementSession()` in `AppDelegate`) and waits
-for a milestone the app defines — the seed records it when the Setup flow completes.
-Two sessions later the sheet is offered once; "yes" goes to `SKStoreReviewController`,
-"not now" opens the feedback sheet instead. Sign-out clears the milestone but never the
-shown flag, so nobody is asked twice.
+`ReviewPromptManager` waits for a milestone the app defines — the seed records it when the
+Setup flow completes — then counts *opens* (`recordOpen()` on every
+`sceneWillEnterForeground`, because iOS keeps the app alive and cold launches can be weeks
+apart). Two opens later the sheet is offered; "yes" goes to `AppStore.requestReview`, "not
+now" opens the feedback sheet instead. A sheet closed without an answer earns one more ask
+five opens later; an answer or a second close ends it. Sign-out clears the milestone but
+never the shown count.
 
 ## Deep links (`appseed://<host>`)
 

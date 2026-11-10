@@ -10,11 +10,22 @@
 -- uniqueness — a token can only ever exist in one row.
 -- =====================================================
 create table if not exists public.device_tokens (
-    token      text primary key,
-    user_id    uuid not null references public.users (user_id) on delete cascade,
-    platform   text not null default 'ios',
-    updated_at timestamptz not null default now()
+    token       text primary key,
+    user_id     uuid not null references public.users (user_id) on delete cascade,
+    platform    text not null default 'ios',
+    environment text not null default 'production',
+    updated_at  timestamptz not null default now()
 );
+
+-- The APNs host the token belongs to. A sandbox token sent to the production host (or the other
+-- way round) gets 400 BadDeviceToken, which send-push treats as dead and deletes. The client reads
+-- it from the provisioning profile's aps-environment, never from the build configuration.
+-- Add the column before shipping a client that writes it: PostgREST rejects an unknown column,
+-- and the fire-and-forget token upsert would fail silently.
+alter table public.device_tokens add column if not exists environment text not null default 'production';
+alter table public.device_tokens drop constraint if exists device_tokens_environment_check;
+alter table public.device_tokens add constraint device_tokens_environment_check
+    check (environment in ('sandbox', 'production'));
 
 create index if not exists device_tokens_user_id_idx on public.device_tokens (user_id);
 
@@ -73,10 +84,43 @@ create index if not exists push_outbox_pending_idx
 alter table public.push_outbox enable row level security;
 
 -- =====================================================
+-- claim_push_outbox — send-push takes its batch only through this.
+-- One statement locks the due rows (SKIP LOCKED) and moves their attempt window forward, so
+-- overlapping runs never get the same row and a row in backoff is not due, whoever asks.
+-- The bump lands before the send: a run that dies mid-send leaves the row waiting out its
+-- backoff (30 s doubling, max 300 s) instead of hot-looping.
+-- =====================================================
+create or replace function public.claim_push_outbox(p_limit integer)
+returns setof public.push_outbox
+language sql
+security definer
+set search_path = pg_catalog, public
+as $$
+    with due as (
+        select id from public.push_outbox
+        where dispatched_at is null and failed_at is null and next_attempt_at <= now()
+        order by next_attempt_at
+        limit p_limit
+        for update skip locked
+    )
+    update public.push_outbox o
+    set attempts = o.attempts + 1,
+        next_attempt_at = now() + make_interval(secs => least(300, 30 * power(2, o.attempts)))
+    from due
+    where o.id = due.id
+    returning o.*;
+$$;
+
+alter function public.claim_push_outbox(integer) owner to postgres;
+revoke all on function public.claim_push_outbox(integer) from public, anon, authenticated;
+grant execute on function public.claim_push_outbox(integer) to service_role;
+
+-- =====================================================
 -- Example: AFTER INSERT trigger that enqueues one visible push (hard rule #2:
 -- exactly one push_outbox row per event — never a silent + a visible row for the
 -- same event). Commented out; adapt the source table + loc-keys per app, then have
--- pg_cron poll pending rows and invoke the send-push edge function with their ids.
+-- pg_cron invoke the send-push edge function (it claims due rows itself), passing the
+-- x-internal-secret header (INTERNAL_FUNCTION_SECRET) — see 005's cron block.
 -- =====================================================
 -- create or replace function public.enqueue_example_push()
 -- returns trigger

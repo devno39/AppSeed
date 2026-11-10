@@ -69,7 +69,9 @@ final class FormSegmentField: UIView {
             let button = UIButton(type: .system)
             button.setTitle(title, for: .normal)
             button.titleLabel?.font = .systemFont(ofSize: 15, weight: .medium)
-            button.layer.cornerRadius = 12
+            button.backgroundColor = ColorBackground.control.color
+            button.layer.cornerRadius = FormHeroCard.innerCornerRadius
+            button.layer.cornerCurve = .continuous
             button.layer.masksToBounds = true
             button.tag = index
             button.addTarget(self, action: #selector(segmentTapped(_:)), for: .touchUpInside)
@@ -79,15 +81,12 @@ final class FormSegmentField: UIView {
         }
     }
 
-    // Selection look mirrors FormEmojiField: 2pt palette border on the active item.
+    // Selection look mirrors FormEmojiField: a 2 pt ring in the text colour on the active item.
     private func applySelection() {
         for (index, button) in segmentButtons.enumerated() {
             let isSelected = index == selectedIndex
-            button.backgroundColor = isSelected
-                ? ColorBackground.backgroundTertiary.color
-                : ColorBackground.backgroundSecondary.color
             button.layer.borderWidth = isSelected ? 2 : 0
-            button.setBorderColor(Palette.palette1.color)
+            button.setBorderColor(ColorText.textPrimary.color)
             button.setTitleColor(isSelected ? ColorText.textPrimary.color : ColorText.textSecondary.color, for: .normal)
             button.titleLabel?.font = .systemFont(ofSize: 15, weight: isSelected ? .semibold : .medium)
         }

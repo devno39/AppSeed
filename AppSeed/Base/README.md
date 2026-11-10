@@ -26,7 +26,8 @@ Base/
 ### BaseViewController
 Generic over `ViewModel` and `Router` (init sets `router?.viewController = self`). Provides
 an optional scroll+stack container (`isScrollable`), automatic keyboard handling (sheets
-override `adjustsScrollForKeyboard = false`), and an init order of `bindViewModel()` → `draw()`.
+override `adjustsScrollForKeyboard = false`; that skips the scroll inset only, `keyboardWillShow`/`Hide`
+still fire), and an init order of `bindViewModel()` → `draw()`.
 
 ```swift
 final class MyViewController: BaseViewController<MyViewModel, MyRouter> {
@@ -59,50 +60,78 @@ except the generic action-sheet shortcut.
 - **`Sheet/`** — `BottomSheetViewController<VM, Router>` + `BottomSheetViewModel/Router/Builder`: action sheets (option lists). `BottomSheetBuilder` is used directly for the inline language/theme pickers in Profile.
 - **`Form/`** — `FormBottomSheetViewController<VM, Router>` + `FormBottomSheetViewModel/Router/Builder`: form sheets (inputs + save). Save is fire-and-forget — the service call completes even if the sheet dismisses.
 
-Four knobs on the action sheet, all reaching the view model through `presentBottomSheet(…)`
-and `BottomSheetBuilder`:
+Both present on the **system sheet**, as tall as their content: `prepareFittedSheet(delegate:height:)`
+(`Extensions/UIViewController+Extension.swift`) sets `.pageSheet` with one `.fitted` custom detent,
+so the grabber, the dimming, the swipe and the keyboard all come from iOS. The height is measured
+above the bottom safe area (the sheet adds that itself) and capped at the largest detent; a sheet
+whose content changes height calls `refitSheet()` — both bases do it from `viewDidLayoutSubviews`.
+Routers simply `present(vc, animated: true)`; no `modalPresentationStyle`, no hand-made dim or pan.
 
-- `onDismiss` — fires once the sheet has left the screen, whichever way it left (button,
-  action row, swipe, backdrop). This is what lets a queued caller take its turn; see
-  `Helpers/README.md` → Launch prompts. The view model has always declared it and the view
-  controller has always fired it; what was missing was a way in from the generic
-  `presentBottomSheet(…)` path, so nothing ever set it.
-- `dismissesOnActionTap` — off for sheets whose rows toggle state in place (the permission sheet).
-- `dismissesOnBackdropTap` — off when a stray tap outside must not close the sheet. Swipe
-  still works; only the accidental dismissal is gone.
-- `BottomSheetAction.isPro` — puts a `ProBadgeView` in the trailing slot. A `.normal` row
-  never shows a chevron, so the slot is free.
+- The form sheet's scroll view sits between the title and the save button and clips, so scrolled
+  content never runs over the title; the button rides `keyboardLayoutGuide`.
+  `placesSaveButtonInContent = true` drops the bottom button for a form that puts its action inside
+  the content (the scroll view then ends at the keyboard).
+- Content sits in `addContentColumn()` (500 pt), so a sheet on a wide screen does not stretch.
+
+Knobs on the action sheet:
+
+- `onDismiss` — fires **once** whichever way the sheet left: its own `dismiss` (button, action row)
+  or the user's swipe / tap outside (`presentationControllerDidDismiss`). This is what lets a queued
+  caller take its turn; see `Helpers/README.md` → Launch prompts. A row's or button's handler runs
+  after the sheet is gone, before `onDismiss`.
+- `dismissesOnActionTap` — set on the view model; off for sheets whose rows toggle state in place
+  (the permission sheet, which refreshes them with `reloadActions(_:)`).
+- `dismissesOnSwipe = false` → `isModalInPresentation` and no grabber, for a sheet that must be
+  answered (it also blocks the tap outside — the system sheet ties the two together).
+- `BottomSheetAction.style` — `.normal` (a row on a surface card with an accent icon tile),
+  `.selectable` (checkmark when `isSelected`), `.info` (no card, no tap, wrapping text: explains
+  rather than acts — What's New uses it).
+- `BottomSheetAction.isPro` — puts a `ProBadgeView` on the row's top trailing corner.
+- `BottomSheetButton` defaults to `.accent`.
 
 ## Form field library (`UI/Form/`)
 
-Building blocks for form sheets — all titled, pre-fill aware:
+Form sheets are built from one identity card plus grouped rows, all in the **control tone**
+(`ColorBackground.control`), the way iOS groups settings:
+
+```swift
+private lazy var heroCard = FormHeroCard(header: emojiField, placeholder: ItemsLocalizable.add_name_placeholder)
+addFormItem(heroCard)                                     // emoji / photo header + glass title field
+addFormItem(FormGroupView(rows: [dateField, pickerField])) // rows on one surface, hairlines between
+```
 
 | Component | Role |
 |---|---|
-| `FormTextField` | Single-line text input |
-| `FormTextView` | Multi-line text input |
-| `FormDatePickerField` + `DatePickerViewController` | Date selection (UICalendarView, preselect, tap-outside dismiss) |
-| `FormEmojiField` | Emoji grid + custom emoji |
-| `FormPickerField` + `PickerSheetViewController` | Picker row (title above, icon-left + value + chevron-right, whole row tappable) — options and time modes share the wheels sheet |
-| `FormSegmentField` | Equal-width segment selection |
-| `FormImagePickerField` / `FormMultiImagePickerField` | PHPicker single/multi image |
-| `FormActionsField` | Horizontal in-form action row (`FormAction` struct) |
+| `FormHeroCard` | The identity card: optional header (`FormEmojiField`, `FormImagePickerField`, …), a glass title field (`placeholder:` — no placeholder, no field), `addAccessory(_:)` for more pieces (an in-card `FormTextView`, a `FormSegmentView`). `onTitleChange`, `setTitle`, `onReturn`; `padding` / `innerCornerRadius` (outer − padding) are what the pieces inside use |
+| `FormSegmentView` | Glass capsule segments with a sliding ring; options take an optional accessory view |
+| `FormGroupView` / `FormRowView` | Rows stacked on one control surface with hairlines; a row is an accent icon tile + name + trailing value (+ chevron), `setValue(_:isPlaceholder:)`, `setValueImage` |
+| `FormSurfaceView` / `FormGlassView` | The card a form piece sits on (`tone: .surface` or `.control`, 20 pt continuous corners) and the clear, non-interactive glass for the pieces inside a control-tone card |
+| `FormDatePickerField` + `DatePickerViewController` | A `FormRowView` opening a date sheet — `pickerStyle` `.calendar` (UICalendarView) or `.wheels`, `range` clamps both |
+| `FormPickerField` + `PickerSheetViewController` | A `FormRowView` opening the wheels sheet — options (`emptyIndex` shows that option faded, as "none") or time of day |
+| `FormEmojiField` | Equal-width glass emoji tiles + custom emoji; title optional (none when it is a hero header) |
+| `FormTextView` | Multi-line input; on its own control surface, or `isInCard: true` on glass inside a hero card |
+| `FormImagePickerField` / `FormMultiImagePickerField` | PHPicker single (glass slot, crop) / multi; multi keeps saved photos as `.existing(url)` items so an edit never re-uploads them |
+| `FormTextField` | Titled single-line input on a control surface (the hero card's title field replaced it in the seed's sheets; stock) |
+| `FormSegmentField` | Titled equal-width segments with a ring on the active one (stock; `FormSegmentView` is the in-card version) |
+| `FormActionsField` | Horizontal in-form action row (`FormAction` struct, `.destructive` style) on control tiles |
 | `KeyboardDoneAccessory` | Keyboard accessory bar with a Done button |
 
 ## Controllers & Transitions
 
 - `BaseNavigationController` / `BaseTabbarController` — nav and tab bar bases. On push, `NoMenuBarButtonItem` disables the back button's long-press history menu app-wide (overriding the `menu` setter is the only reliable route, since the system rebuilds it).
-- `ZoomTransition` (`ZoomTransitionDelegate`) — zoom present/dismiss transition. `targetCornerRadius` is the radius the snapshot animates to (and `masksToBounds` is what makes it visible); `dismissSnapshot` supplies a view carrying its own shape, so shrinking a rounded card does not stretch baked pixels.
+- `ZoomTransition` (`ZoomTransitionDelegate`) — zoom present/dismiss transition. `targetCornerRadius` is the radius the snapshot animates to (and `masksToBounds` is what makes it visible); `dismissSnapshot` supplies a view carrying its own shape, so shrinking a rounded card does not stretch baked pixels; `currentSourceFrame` returns where the source sits *now*, so a fold or a turn while presented does not send the dismiss to a stale frame.
 
 ## Base UI components (`UI/`)
 
-- **Button:** `BaseButton`, `FloatingActionButton` (FAB)
+- **Button:** `BaseButton`, `FloatingActionButton` (FAB). `BaseButton` styles: `.primary` / `.secondary` / `.tertiary` / `.circle`, plus `.accent` (capsule on an `AccentSurfaceView`, white title; disabled turns it into an outline rather than fading it) for the one primary action of a sheet, and `.outline` (capsule, hairline border) for the secondary one beside it.
 - **Label:** `BaseLabel` (font/weight/color at init), `CopyableLabel` (long-press copy)
 - **TextField:** `BaseTextField` (palette-colored cursor), `EmojiTextField` (emoji-only input), `PillSearchField`
 - **ImageView:** `BaseImageView`, `CircleImageView`, `CorneredImageView`, `CropImageView`
 - **TableView:** `BaseTableView`, `BaseTableViewCell`, `BaseSectionHeaderView`, `EmptyTVCell`, `LargeTitleSectionHeader`
-- **CollectionView:** `BaseCollectionView`, `BaseCollectionViewCell`, `PhotoViewerCell`, `PagedCarouselView` + `CarouselPageCell` (paged carousel with page control; pages come from a provider closure and are cached, so page state survives scrolling)
-- **UIView:** `AvatarView` (placeholder + photo, tappable), `PalettePickerView` (horizontal accent picker), `ConfettiView`, `HudView` (LoadingHelper overlay), `RingProgressView` (parametric progress ring), `TooltipBubbleView`, `ExpandableAddField`, `LockedOverlay` (premium gate), `ProBadgeView` (rotated PRO stamp; `filled: true` puts a plate behind it for full-bleed hosts, `onTap` makes it a paywall entry point), `PaperBackgroundView`, `FloatingWidgetView`, `StatusBubbleView` (pill + tail pointing at any anchor view), `WhatsNewView` (emoji-bulleted release notes; drops into a BottomSheet as its `customView`)
+- **CollectionView:** `BaseCollectionView`, `BaseCollectionViewCell`, `ResizingFlowLayout` (asks the delegate for item sizes again when the collection resizes — a fold or a turn; see `docs/patterns/duo-layout.md`), `PhotoViewerCell`, `PagedCarouselView` + `CarouselPageCell` (paged carousel with page control; pages come from a provider closure and are cached, so page state survives scrolling)
+- **UIView:** `AvatarView` (placeholder + photo, tappable), `PalettePickerView` (horizontal accent picker), `ConfettiView`, `HudView` (LoadingHelper overlay: `GlassLoadingView` in an accent-tinted capsule over a half-transparent backdrop), `RingProgressView` (parametric progress ring), `TooltipBubbleView`, `ExpandableAddField`, `LockedOverlay` (premium gate), `ProBadgeView` (rotated PRO stamp; `filled: true` puts a plate behind it for full-bleed hosts, `onTap` makes it a paywall entry point), `PaperBackgroundView`, `FloatingWidgetView`, `StatusBubbleView` (pill + tail pointing at any anchor view)
+- **Accent surface (UIView/):** `AccentSurfaceView(cornerRadius:)` — the palette's primary as a fill, deepening toward the bottom so `ColorText.onAccent` reads on the pale presets too; repaints through `PaletteUpdatable`. Every "white content on the accent" piece (accent button, sheet icon tiles, form row tiles, toast) sits on it.
+- **Glass (UIView/):** `GlassView` (clear Liquid Glass pane; content goes in `contentView`), `GlassCapsuleLabel` (text + optional symbol or emoji), `GlassActionButton` (48 pt symbol button), `GlassPageControl`, `GlassLockBadgeView` (18 pt lock), `GlassProgressSquare` (emoji tile with a progress edge drawn over the glass and a done check), `GlassLoadingView` (three breathing dots; `UIActivityIndicatorView`-shaped), `CardLoadingView` (a card still waiting for its data: a surface with an accent-tinted loading mark; `start(holding:)` hides the card's content, `stop()` fades it in a run-loop turn later, after a table reload). **They are for white content over a colourful background** (photo, map, accent, gradient): on the plain light `backgroundPrimary` clear glass and white content both vanish — pass a tint (`GlassView.mediaTint` for light media, the accent for a HUD). White-on-colour text uses `ColorText.onAccent`.
 - `ReusableView` protocol — reuse by `static identifier` (file `ReuseableView.swift`)
 
 ### Borders

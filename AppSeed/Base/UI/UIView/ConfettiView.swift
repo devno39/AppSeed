@@ -19,6 +19,7 @@ final class ConfettiView: UIView {
             return
         }
         let confetti = ConfettiView(frame: window.bounds)
+        confetti.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         confetti.isUserInteractionEnabled = false
         window.addSubview(confetti)
         confetti.startRain()

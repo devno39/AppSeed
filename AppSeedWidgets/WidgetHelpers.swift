@@ -52,18 +52,100 @@ extension UIImage {
 
 extension View {
 
-    func widgetBackground() -> some View {
-        self.containerBackground(for: .widget) {
-            WidgetColors.backgroundSecondary
-        }
+    // StandBy drops the container background but keeps full colour, so there the background is drawn again
+    // behind the content. The tinted and clear Home Screens drop it too but render accented: no copy.
+    // `copiesInStandBy` false: an inner view already draws its own copy.
+    func widgetBackground<Background: View>(copiesInStandBy: Bool = true, @ViewBuilder _ background: () -> Background) -> some View {
+        modifier(WidgetBackgroundModifier(background: background(), copiesInStandBy: copiesInStandBy))
     }
 
-    func widgetBackgroundImage(_ image: Image) -> some View {
-        self.containerBackground(for: .widget) {
-            image
-                .resizable()
-                .aspectRatio(contentMode: .fill)
+    func widgetBackground() -> some View {
+        widgetBackground { WidgetColors.backgroundSecondary }
+    }
+
+    // The image is content, not background: StandBy and the tinted and clear Home Screens drop the
+    // container background, and a photo must survive that.
+    func widgetImage(_ image: UIImage) -> some View {
+        ZStack {
+            // Color.clear owns the frame: a filled image reports its overflowing size instead.
+            Color.clear
+                .overlay { WidgetFilledImage(image: image) }
+                .clipShape(ContainerRelativeShape())
+            self
         }
+        .widgetBackground()
+    }
+}
+
+extension EnvironmentValues {
+    var isStandByDay: Bool {
+        !showsWidgetContainerBackground && widgetRenderingMode == .fullColor
+    }
+}
+
+private struct WidgetBackgroundModifier<Background: View>: ViewModifier {
+    let background: Background
+    let copiesInStandBy: Bool
+    @Environment(\.isStandByDay) private var isStandByDay
+
+    func body(content: Content) -> some View {
+        content
+            .background {
+                if isStandByDay, copiesInStandBy { background }
+            }
+            .containerBackground(for: .widget) { background }
+    }
+}
+
+// The tinted modes paint an image by its alpha, so an opaque photo would turn into one flat slab;
+// desaturated, it still reads.
+private struct WidgetFilledImage: View {
+    let image: UIImage
+
+    var body: some View {
+        Image(uiImage: image)
+            .resizable()
+            .widgetAccentedRenderingMode(.desaturated)
+            .aspectRatio(contentMode: .fill)
+    }
+}
+
+// MARK: - Empty State
+
+struct WidgetEmptyState: View {
+    let emoji: String
+    let title: String
+    let subtitle: String
+
+    var body: some View {
+        VStack(spacing: 6) {
+            Text(emoji)
+                .font(.system(size: 26))
+                .frame(width: 48, height: 48)
+                .background(Circle().fill(WidgetColors.backgroundTertiary))
+            Text(title)
+                .font(.system(size: 13, weight: .heavy, design: .rounded))
+                .foregroundStyle(WidgetColors.textPrimary)
+            Text(subtitle)
+                .font(.system(size: 11, weight: .bold, design: .rounded))
+                .foregroundStyle(WidgetColors.textSecondary)
+        }
+        .multilineTextAlignment(.center)
+        .lineLimit(2)
+        .minimumScaleFactor(0.8)
+        .padding(14)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+// MARK: - Timeline
+
+// Entry dates for what moves without a reload: `Text(date, style: .time)` does not tick, so a shown clock needs one entry a minute.
+enum WidgetTimeline {
+    static func minutes(from now: Date, for horizon: TimeInterval) -> [Date] {
+        let calendar = Calendar.current
+        let firstMinute = calendar.nextDate(after: now, matching: DateComponents(second: 0), matchingPolicy: .nextTime) ?? now
+        return [now] + (0..<Int(horizon / 60)).compactMap { calendar.date(byAdding: .minute, value: $0, to: firstMinute) }
     }
 }
 
@@ -189,40 +271,6 @@ struct LockedHomeWidgetView: View {
                 .multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .containerBackground(for: .widget) {
-            WidgetColors.backgroundSecondary
-        }
-    }
-}
-
-// MARK: - Locked Accessory Widget View
-// Lock screen counterpart — accessory slots render vibrant monochrome, so no WidgetColors here.
-struct LockedAccessoryWidgetView: View {
-    @Environment(\.widgetFamily) var family
-
-    var body: some View {
-        if family == .accessoryRectangular {
-            HStack(spacing: 8) {
-                Image(systemName: "lock.fill")
-                    .font(.system(size: 16, weight: .medium))
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(WidgetLocalizable.pro)
-                        .font(.system(size: 12, weight: .semibold))
-                    Text(WidgetLocalizable.tapToUnlock)
-                        .font(.system(size: 10))
-                        .foregroundStyle(.secondary)
-                }
-            }
-        } else {
-            VStack(spacing: 1) {
-                Image(systemName: "lock.fill")
-                    .font(.system(size: 14, weight: .medium))
-                Text(WidgetLocalizable.pro)
-                    .font(.system(size: 7, weight: .semibold))
-                    .minimumScaleFactor(0.7)
-                    .lineLimit(1)
-            }
-            .padding(4)
-        }
+        .widgetBackground()
     }
 }

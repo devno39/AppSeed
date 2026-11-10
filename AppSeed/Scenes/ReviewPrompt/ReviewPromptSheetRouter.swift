@@ -15,8 +15,7 @@ protocol ReviewPromptSheetRoute {
 extension ReviewPromptSheetRoute where Self: BaseRouter {
     func presentReviewPromptSheet(onYes: EmptyClosure?, onLater: EmptyClosure?, onDismiss: EmptyClosure? = nil) {
         let vc = ReviewPromptSheetBuilder(onYes: onYes, onLater: onLater, onDismiss: onDismiss).build()
-        vc.modalPresentationStyle = .overFullScreen
-        viewController?.present(vc, animated: false)
+        viewController?.present(vc, animated: true)
     }
 }
 

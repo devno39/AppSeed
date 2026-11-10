@@ -87,16 +87,30 @@ class BaseViewController<V: BaseViewModelProtocol, R: BaseRouterProtocol>: UIVie
     func keyboardWillHide() {}
 
     // MARK: - Toast
-    func showToast(icon: String? = nil, title: String, subtitle: String? = nil, autoDismiss: Bool = true, duration: TimeInterval = 3.0) {
-        ToastHelper.show(in: view, icon: icon, title: title, subtitle: subtitle, autoDismiss: autoDismiss, duration: duration)
+    func showToast(
+        icon: Symbols? = nil,
+        title: String,
+        subtitle: String? = nil,
+        autoDismiss: Bool = true,
+        duration: TimeInterval = 3.0,
+        onUserDismiss: EmptyClosure? = nil
+    ) {
+        ToastHelper.show(in: view, icon: icon, title: title, subtitle: subtitle, autoDismiss: autoDismiss, duration: duration, onUserDismiss: onUserDismiss)
     }
 
-    func showToastOverNavBar(icon: String? = nil, title: String, subtitle: String? = nil, autoDismiss: Bool = true, duration: TimeInterval = 3.0) {
+    func showToastOverNavBar(
+        icon: Symbols? = nil,
+        title: String,
+        subtitle: String? = nil,
+        autoDismiss: Bool = true,
+        duration: TimeInterval = 3.0,
+        onUserDismiss: EmptyClosure? = nil
+    ) {
         guard let navView = navigationController?.view else {
-            showToast(icon: icon, title: title, subtitle: subtitle, autoDismiss: autoDismiss, duration: duration)
+            showToast(icon: icon, title: title, subtitle: subtitle, autoDismiss: autoDismiss, duration: duration, onUserDismiss: onUserDismiss)
             return
         }
-        ToastHelper.show(in: navView, icon: icon, title: title, subtitle: subtitle, autoDismiss: autoDismiss, duration: duration)
+        ToastHelper.show(in: navView, icon: icon, title: title, subtitle: subtitle, autoDismiss: autoDismiss, duration: duration, onUserDismiss: onUserDismiss)
     }
 
     // MARK: - Keyboard
@@ -133,11 +147,11 @@ class BaseViewController<V: BaseViewModelProtocol, R: BaseRouterProtocol>: UIVie
 
     @objc private func baseKeyboardWillShow(_ notification: Notification) {
         isKeyboardVisible = true
-        guard adjustsScrollForKeyboard,
-              let frame = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
+        guard let frame = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
         let keyboardHeight = frame.height
 
-        if let scrollView = keyboardAdjustableScrollView {
+        // The flag opts out of the scroll inset only; a screen that follows the keyboard itself still hears of it.
+        if adjustsScrollForKeyboard, let scrollView = keyboardAdjustableScrollView {
             let bottomInset = keyboardHeight - view.safeAreaInsets.bottom
             scrollView.contentInset.bottom = bottomInset
             scrollView.verticalScrollIndicatorInsets.bottom = bottomInset
@@ -148,8 +162,7 @@ class BaseViewController<V: BaseViewModelProtocol, R: BaseRouterProtocol>: UIVie
 
     @objc private func baseKeyboardWillHide(_ notification: Notification) {
         isKeyboardVisible = false
-        guard adjustsScrollForKeyboard else { return }
-        if let scrollView = keyboardAdjustableScrollView {
+        if adjustsScrollForKeyboard, let scrollView = keyboardAdjustableScrollView {
             scrollView.contentInset.bottom = 0
             scrollView.verticalScrollIndicatorInsets.bottom = 0
         }

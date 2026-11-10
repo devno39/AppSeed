@@ -15,7 +15,7 @@ final class KeyboardDoneAccessory: UIView {
     // MARK: - Init
     init(onDone: @escaping () -> Void) {
         self.onDone = onDone
-        super.init(frame: CGRect(x: 0, y: 0, width: UIScreen.main.bounds.width, height: 44))
+        super.init(frame: CGRect(x: 0, y: 0, width: 0, height: 44))
         autoresizingMask = .flexibleWidth
         draw()
     }
@@ -47,7 +47,7 @@ final class KeyboardDoneAccessory: UIView {
         doneButton.translatesAutoresizingMaskIntoConstraints = false
 
         NSLayoutConstraint.activate([
-            doneButton.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -16),
+            doneButton.trailingAnchor.constraint(equalTo: safeAreaLayoutGuide.trailingAnchor, constant: -16),
             doneButton.centerYAnchor.constraint(equalTo: centerYAnchor)
         ])
     }

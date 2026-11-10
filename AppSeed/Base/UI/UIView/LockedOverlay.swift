@@ -17,26 +17,13 @@ final class LockedOverlay: UIView {
 
     // MARK: - UI
     private lazy var badgeButton: UIButton = {
-        let button: UIButton
-        if #available(iOS 26, *) {
-            var config = UIButton.Configuration.glass()
-            config.cornerStyle = .capsule
-            let symbolConfig = UIImage.SymbolConfiguration(pointSize: 18, weight: .semibold)
-            config.image = UIImage(systemName: Symbols.lock_fill.symbolName, withConfiguration: symbolConfig)?
-                .withRenderingMode(.alwaysTemplate)
-            config.baseForegroundColor = ColorText.textSecondary.color
-            button = UIButton(configuration: config)
-        } else {
-            button = UIButton(type: .system)
-            button.backgroundColor = ColorBackground.backgroundSecondary.color
-            button.layer.cornerRadius = badgeSize / 2
-            button.layer.borderWidth = 1
-            button.setBorderColor(ColorBackground.backgroundBorder.color)
-            let symbolConfig = UIImage.SymbolConfiguration(pointSize: 18, weight: .semibold)
-            let image = UIImage(systemName: Symbols.lock_fill.symbolName, withConfiguration: symbolConfig)?
-                .withTintColor(ColorText.textSecondary.color, renderingMode: .alwaysOriginal)
-            button.setImage(image, for: .normal)
-        }
+        var config = UIButton.Configuration.glass()
+        config.cornerStyle = .capsule
+        let symbolConfig = UIImage.SymbolConfiguration(pointSize: 18, weight: .semibold)
+        config.image = UIImage(systemName: Symbols.lock_fill.symbolName, withConfiguration: symbolConfig)?
+            .withRenderingMode(.alwaysTemplate)
+        config.baseForegroundColor = ColorText.textSecondary.color
+        let button = UIButton(configuration: config)
         button.isUserInteractionEnabled = false
         return button
     }()

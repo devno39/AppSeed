@@ -25,5 +25,6 @@ class BaseCollectionView: UICollectionView {
     func prepare() {
         showsVerticalScrollIndicator = false
         showsHorizontalScrollIndicator = false
+        topEdgeEffect.style = .soft
     }
 }

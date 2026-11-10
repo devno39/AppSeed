@@ -8,6 +8,13 @@
 import UIKit
 
 class BaseButton: UIButton {
+    // MARK: - UI
+    private lazy var accentView: AccentSurfaceView = {
+        let view = AccentSurfaceView(cornerRadius: 0)
+        view.isUserInteractionEnabled = false
+        return view
+    }()
+
     // MARK: - Properties
     private var isLoading = false
     private var savedTitle: String?
@@ -15,6 +22,7 @@ class BaseButton: UIButton {
     private let dotCount = 3
     private let dotSize: CGFloat = 6
     private let dotSpacing: CGFloat = 6
+    private let disabledAccentBorderWidth: CGFloat = 1.5
 
     override var isHighlighted: Bool {
         didSet {
@@ -27,7 +35,7 @@ class BaseButton: UIButton {
 
     override var isEnabled: Bool {
         didSet {
-            alpha = isEnabled ? 1.0 : 0.4
+            applyEnabledLook()
         }
     }
 
@@ -53,9 +61,14 @@ class BaseButton: UIButton {
     // MARK: - Life Cycle
     override func layoutSubviews() {
         super.layoutSubviews()
-        if style == .circle {
+        if style == .circle || style == .accent || style == .outline {
             let radius = min(bounds.width, bounds.height) / 2
-            roundCorners(radius: radius, borderColor: style?.borderColor, borderWidth: style?.borderWidth ?? 0)
+            let borderWidth = style == .accent && !isEnabled ? disabledAccentBorderWidth : style?.borderWidth ?? 0
+            roundCorners(radius: radius, borderColor: style?.borderColor, borderWidth: borderWidth)
+            if style == .accent {
+                accentView.frame = bounds
+                accentView.layer.cornerRadius = radius
+            }
         } else {
             roundCorners(radius: style?.cornerRadius ?? 12, borderColor: style?.borderColor, borderWidth: style?.borderWidth ?? 0)
         }
@@ -76,6 +89,26 @@ class BaseButton: UIButton {
         }
 
         backgroundColor = style?.backgroundColor
+
+        if style == .accent {
+            insertSubview(accentView, at: 0)
+        }
+        applyEnabledLook()
+    }
+
+    // A disabled accent button is an outline: a faded fill would read as a different colour, not as off.
+    // Its title fades the primary text colour, since textSecondary is bright in dark mode.
+    private func applyEnabledLook() {
+        guard style == .accent else {
+            alpha = isEnabled ? 1.0 : 0.4
+            return
+        }
+        alpha = 1
+        accentView.isHidden = !isEnabled
+        backgroundColor = .clear
+        setBorderColor(ColorBackground.control.color)
+        layer.borderWidth = isEnabled ? 0 : disabledAccentBorderWidth
+        setTitleColor(isEnabled ? ColorText.onAccent.color : ColorText.textPrimary.color.withAlphaComponent(0.4), for: .normal)
     }
 
     // MARK: - Loading
@@ -132,6 +165,8 @@ extension BaseButton {
         case secondary
         case tertiary
         case circle
+        case accent
+        case outline
 
         var font: UIFont {
             let size: CGFloat
@@ -139,7 +174,9 @@ extension BaseButton {
             switch self {
             case .primary:
                 size = 18; weight = .bold
-            case .secondary:
+            case .accent:
+                size = 17; weight = .heavy
+            case .secondary, .outline:
                 size = 16; weight = .semibold
             case .tertiary, .circle:
                 size = 14; weight = .medium
@@ -158,8 +195,10 @@ extension BaseButton {
                 return Palette.palette1.color
             case .tertiary:
                 return ColorBackground.backgroundSecondary.color
-            case .circle:
+            case .circle, .outline:
                 return ColorText.textPrimary.color
+            case .accent:
+                return ColorText.onAccent.color
             }
         }
 
@@ -169,7 +208,7 @@ extension BaseButton {
                 return Palette.palette1.color
             case .secondary:
                 return ColorBackground.backgroundPrimary.color
-            case .tertiary:
+            case .tertiary, .accent, .outline:
                 return .clear
             case .circle:
                 return ColorBackground.backgroundSecondary.color
@@ -182,9 +221,9 @@ extension BaseButton {
                 return nil
             case .secondary:
                 return Palette.palette1.color
-            case .tertiary:
+            case .tertiary, .accent:
                 return nil
-            case .circle:
+            case .circle, .outline:
                 return ColorBackground.backgroundBorder.color
             }
         }
@@ -193,9 +232,9 @@ extension BaseButton {
             switch self {
             case .primary:
                 return 0
-            case .secondary:
+            case .secondary, .outline:
                 return 1.5
-            case .tertiary:
+            case .tertiary, .accent:
                 return 0
             case .circle:
                 return 1
@@ -210,6 +249,8 @@ extension BaseButton {
                 return 10
             case .circle:
                 return 15
+            case .accent, .outline:
+                return 25
             }
         }
     }

@@ -29,13 +29,19 @@ final class ExpandableAddField: UIView {
 
     private lazy var fieldContainer: UIView = {
         let view = UIView()
-        view.backgroundColor = ColorBackground.backgroundSecondary.color
         view.layer.cornerRadius = buttonSize / 2
-        view.layer.borderWidth = 1
-        view.setBorderColor(ColorBackground.backgroundBorder.color)
         view.clipsToBounds = true
         view.alpha = 0
         view.transform = CGAffineTransform(translationX: 40, y: 0)
+        return view
+    }()
+
+    private lazy var fieldGlass: UIVisualEffectView = {
+        let effect = UIGlassEffect(style: .clear)
+        effect.isInteractive = true
+        let view = UIVisualEffectView(effect: effect)
+        view.clipsToBounds = true
+        view.layer.cornerRadius = buttonSize / 2
         return view
     }()
 
@@ -70,7 +76,6 @@ final class ExpandableAddField: UIView {
         self.placeholder = placeholder
         super.init(frame: .zero)
         draw()
-        applyGlassIfAvailable()
     }
 
     required init?(coder: NSCoder) {
@@ -111,21 +116,6 @@ final class ExpandableAddField: UIView {
         ) {
             self.fieldContainer.alpha = 0
             self.fieldContainer.transform = CGAffineTransform(translationX: 40, y: 0)
-        }
-    }
-
-    // MARK: - Glass
-    private func applyGlassIfAvailable() {
-        if #available(iOS 26, *) {
-            fieldContainer.backgroundColor = .clear
-            fieldContainer.layer.borderWidth = 0
-            let effect = UIGlassEffect(style: .clear)
-            effect.isInteractive = true
-            let fieldGlass = UIVisualEffectView(effect: effect)
-            fieldGlass.clipsToBounds = true
-            fieldGlass.layer.cornerRadius = buttonSize / 2
-            fieldContainer.insertSubview(fieldGlass, at: 0)
-            fieldGlass.snp.makeConstraints { $0.edges.equalToSuperview() }
         }
     }
 
@@ -180,6 +170,7 @@ extension ExpandableAddField {
     private func draw() {
         addSubview(fieldContainer)
         addSubview(fab)
+        fieldContainer.addSubview(fieldGlass)
         fieldContainer.addSubview(textField)
 
         fab.snp.makeConstraints {
@@ -191,6 +182,10 @@ extension ExpandableAddField {
             $0.trailing.equalTo(fab.snp.leading).offset(-fieldGap)
             $0.centerY.equalTo(fab)
             $0.height.equalTo(buttonSize)
+        }
+
+        fieldGlass.snp.makeConstraints {
+            $0.edges.equalToSuperview()
         }
 
         textField.snp.makeConstraints {

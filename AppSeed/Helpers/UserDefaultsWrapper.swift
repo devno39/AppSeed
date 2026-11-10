@@ -79,8 +79,6 @@ extension UserDefaults {
 
 // MARK: - Keys
 enum UserDefaultsKeys: String {
-    // language
-    case selectedLanguage
     // tutorials
     case tutorials_seen
     // setup
@@ -94,6 +92,8 @@ enum UserDefaultsKeys: String {
     case review_session_count
     case review_milestone_session_index
     case review_shown_count
+    case review_opens
+    case review_skipped
     // permission prompt
     case permission_sheet_shown_count
     case permission_sheet_last_session
@@ -103,6 +103,10 @@ enum UserDefaultsKeys: String {
     case onboarding_paywall_shown
     case paywall_shown_count
     case paywall_last_shown_session
+    // one-time offer
+    case paywall_dismiss_count
+    case one_time_offer_asked
+    case one_time_offer_started_at
 }
 
 // MARK: - UserDefaultsWrapper
@@ -131,6 +135,12 @@ struct UserDefaultsWrapper {
     @UserDefault(.review_shown_count, defaultValue: 0)
     static var review_shown_count: Int
 
+    @UserDefault(.review_opens, defaultValue: 0)
+    static var review_opens: Int
+
+    @UserDefault(.review_skipped, defaultValue: false)
+    static var review_skipped: Bool
+
     @UserDefault(.permission_sheet_shown_count, defaultValue: 0)
     static var permission_sheet_shown_count: Int
 
@@ -148,4 +158,13 @@ struct UserDefaultsWrapper {
 
     @UserDefault(.paywall_last_shown_session, defaultValue: 0)
     static var paywall_last_shown_session: Int
+
+    @UserDefault(.paywall_dismiss_count, defaultValue: 0)
+    static var paywall_dismiss_count: Int
+
+    @UserDefault(.one_time_offer_asked, defaultValue: false)
+    static var one_time_offer_asked: Bool
+
+    @UserDefault(.one_time_offer_started_at, defaultValue: 0)
+    static var one_time_offer_started_at: Double
 }

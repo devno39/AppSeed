@@ -4,7 +4,7 @@
 // is garbage (public.list_orphan_storage_objects + public.storage_purge_queue),
 // this function deletes it with the service-role key. It never decides on its own.
 //
-// Invocation:
+// Invocation (both carry the x-internal-secret header, INTERNAL_FUNCTION_SECRET):
 //   - pg_cron → net.http_post (see 005_storage_purge.sql)
 //   - manually with { "dry_run": true } to see what would go
 //
@@ -12,6 +12,7 @@
 
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
+import { hasInternalSecret } from "../_shared/internal_secret.ts";
 
 const BUCKET = "avatars";
 const DELETE_CHUNK = 100;
@@ -24,6 +25,8 @@ function mustEnv(key: string): string {
   return value;
 }
 
+const INTERNAL_FUNCTION_SECRET = mustEnv("INTERNAL_FUNCTION_SECRET");
+
 const admin = createClient(
   mustEnv("SUPABASE_URL"),
   mustEnv("SUPABASE_SERVICE_ROLE_KEY"),
@@ -31,6 +34,10 @@ const admin = createClient(
 );
 
 Deno.serve(async (req) => {
+  if (!hasInternalSecret(req, INTERNAL_FUNCTION_SECRET)) {
+    return Response.json({ error: "forbidden" }, { status: 403 });
+  }
+
   let dryRun = false;
   let minAgeHours = DEFAULT_MIN_AGE_HOURS;
 
@@ -57,18 +64,17 @@ Deno.serve(async (req) => {
 
   // Paths captured before their owning rows were deleted. The orphan scan cannot
   // see these — by the time it runs, the ownership link is already gone.
+  // claim_storage_purge first drops paths rewritten after they were queued: the same
+  // path can hold a new, live file by now.
   const { data: queued, error: queueError } = await admin
-    .from("storage_purge_queue")
-    .select("id, path")
-    .is("purged_at", null)
-    .limit(QUEUE_BATCH);
+    .rpc("claim_storage_purge", { p_limit: QUEUE_BATCH, p_dry_run: dryRun });
 
   if (queueError) {
     console.error("purge-storage: queue read failed", queueError.message);
     return Response.json({ error: queueError.message }, { status: 500 });
   }
 
-  const queueRows: { id: number; path: string }[] = queued ?? [];
+  const queueRows: { id: number; path: string; enqueued_at: string }[] = queued ?? [];
 
   if (dryRun) {
     console.log(
@@ -106,10 +112,10 @@ Deno.serve(async (req) => {
   // Only mark the queue when every chunk landed — a failed batch has to be
   // retried on the next run, not silently forgotten.
   if (queueDeleted > 0 && failures.length === 0) {
-    const { error: markError } = await admin
-      .from("storage_purge_queue")
-      .update({ purged_at: new Date().toISOString() })
-      .in("id", queueRows.map((row) => row.id));
+    const { error: markError } = await admin.rpc("finish_storage_purge", {
+      p_ids: queueRows.map((row) => row.id),
+      p_enqueued_at: queueRows.map((row) => row.enqueued_at),
+    });
     if (markError) {
       console.error("purge-storage: queue mark failed", markError.message);
       failures.push(markError.message);

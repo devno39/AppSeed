@@ -6,6 +6,7 @@
 //
 
 import UIKit
+import SnapKit
 
 extension UIView {
     func drawShadow(radius: CGFloat, color: UIColor? = ColorBackground.shadowPrimary.color, opacity: Float = 0.3, offset: CGSize = .zero) {
@@ -182,5 +183,33 @@ extension UIView {
             view.layer.borderColor = color.resolvedColor(with: view.traitCollection).cgColor
         }
         objc_setAssociatedObject(self, &Self.borderTraitTokenKey, token, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+    }
+}
+
+// MARK: - Text Shadow
+extension UIView {
+    // Lifts white text off a colourful background. Offset zero: the light falls from no side.
+    func applyTextShadow(opacity: Float = 0.22, radius: CGFloat = 3) {
+        layer.shadowColor = UIColor.black.cgColor
+        layer.shadowOpacity = opacity
+        layer.shadowRadius = radius
+        layer.shadowOffset = .zero
+    }
+}
+
+// MARK: - Content Column
+extension UIView {
+    func addContentColumn(maxWidth: CGFloat = .maxContentWidth) -> UILayoutGuide {
+        let column = UILayoutGuide()
+        addLayoutGuide(column)
+        column.snp.makeConstraints {
+            $0.top.bottom.equalToSuperview()
+            $0.leading.greaterThanOrEqualTo(safeAreaLayoutGuide)
+            $0.trailing.lessThanOrEqualTo(safeAreaLayoutGuide)
+            $0.width.equalTo(safeAreaLayoutGuide).priority(760)
+            $0.width.lessThanOrEqualTo(maxWidth)
+            $0.centerX.equalToSuperview().priority(.high)
+        }
+        return column
     }
 }

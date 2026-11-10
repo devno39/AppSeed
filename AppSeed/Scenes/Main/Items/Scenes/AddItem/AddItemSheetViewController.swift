@@ -10,30 +10,20 @@ import UIKit
 final class AddItemSheetViewController: FormBottomSheetViewController<AddItemSheetViewModel, AddItemSheetRouter> {
 
     // MARK: - UI
-    private lazy var titleField: FormTextField = {
-        FormTextField(
-            title: ItemsLocalizable.add_name,
-            placeholder: ItemsLocalizable.add_name_placeholder
-        )
-    }()
+    private lazy var emojiField = FormEmojiField()
 
-    private lazy var emojiField: FormEmojiField = {
-        FormEmojiField(title: ItemsLocalizable.add_emoji)
-    }()
+    private lazy var noteField = FormTextView(placeholder: ItemsLocalizable.add_note_placeholder, isInCard: true)
 
-    private lazy var noteField: FormTextView = {
-        FormTextView(
-            title: ItemsLocalizable.add_note,
-            placeholder: ItemsLocalizable.add_note_placeholder
-        )
+    private lazy var heroCard: FormHeroCard = {
+        let card = FormHeroCard(header: emojiField, placeholder: ItemsLocalizable.add_name_placeholder)
+        card.addAccessory(noteField)
+        return card
     }()
 
     // MARK: - Prepare
     override func prepare() {
         super.prepare()
-        addFormItem(titleField)
-        addFormItem(emojiField)
-        addFormItem(noteField)
+        addFormItem(heroCard)
         updateSaveButton(enabled: false)
     }
 
@@ -54,7 +44,7 @@ final class AddItemSheetViewController: FormBottomSheetViewController<AddItemShe
             self.updateSaveButton(enabled: self.viewModel?.isSaveEnabled ?? false)
         }
 
-        titleField.onTextChange = { [weak self] text in
+        heroCard.onTitleChange = { [weak self] text in
             self?.viewModel?.title = text
         }
 

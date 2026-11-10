@@ -33,6 +33,8 @@ enum Symbols: String, Symbolable {
     case heart_fill
     case bubble_left_fill
     case star_fill
+    case checkmark_seal_fill
+    case exclamationmark_triangle_fill
 
     // MARK: - Misc
     case calendar
@@ -40,6 +42,8 @@ enum Symbols: String, Symbolable {
     case info_circle
     case lock_fill
     case pin_fill
+    case tag
+    case hourglass
 
     // Case names map mechanically to SF Symbol names (_ → .).
     var symbolName: String {

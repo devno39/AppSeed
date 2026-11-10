@@ -42,11 +42,11 @@ struct RequestFalaiQueue: RequestGPTProtocol {
         let payload = ""
         let final = ""
         if let jsonString = payload.encodeToString() {
-            log(.info, .network, "Fal.ai Payload JSON: \(payload)")
+            log(.debug, .network, "Fal.ai Payload JSON: \(payload)")
             debugPrint("🧾 Fal.ai Payload JSON:", jsonString)
         }
 
-        log(.info, .network, "Fal.ai Prompt: \(final)")
+        log(.debug, .network, "Fal.ai Prompt: \(final)")
         return final
     }
 }

@@ -27,5 +27,6 @@ class BaseTableView: UITableView {
         showsHorizontalScrollIndicator = false
         separatorStyle = .none
         sectionHeaderTopPadding = 0
+        topEdgeEffect.style = .soft
     }
 }

@@ -249,6 +249,69 @@ extension UIView {
         layer.shadowOpacity = 0
     }
 
+    // MARK: - Halo
+    func playHalo(color: UIColor, radius: CGFloat = 24, duration: CFTimeInterval = 1.2) {
+        layer.shadowColor = color.cgColor
+        layer.shadowOffset = .zero
+        layer.shadowRadius = radius
+        layer.shadowPath = UIBezierPath(ovalIn: bounds).cgPath
+        let glow = CAKeyframeAnimation(keyPath: "shadowOpacity")
+        glow.values = [0, 0.9, 0]
+        glow.keyTimes = [0, 0.3, 1]
+        glow.duration = duration
+        glow.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        layer.add(glow, forKey: "halo")
+    }
+
+    // MARK: - Sweep Reveal
+    // Left to right behind a moving edge; the caller clears `layer.mask` if it cuts the reveal short.
+    func playSweepReveal(delay: TimeInterval, duration: CFTimeInterval = 0.8) {
+        alpha = 1
+        transform = .identity
+        let mask = CAGradientLayer()
+        mask.frame = bounds
+        mask.startPoint = CGPoint(x: 0, y: 0.5)
+        mask.endPoint = CGPoint(x: 1, y: 0.5)
+        mask.colors = [UIColor.black.cgColor, UIColor.clear.cgColor]
+        mask.locations = [1, 1.15]
+        layer.mask = mask
+
+        let sweep = CABasicAnimation(keyPath: "locations")
+        sweep.fromValue = [-0.15, 0]
+        sweep.toValue = [1, 1.15]
+        sweep.duration = duration
+        sweep.beginTime = CACurrentMediaTime() + delay
+        sweep.fillMode = .backwards
+        sweep.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        mask.add(sweep, forKey: "reveal")
+    }
+
+    // MARK: - Shimmer
+    // One band of light across the view; the view clips it to its own corners.
+    func playShimmer(delay: TimeInterval, duration: CFTimeInterval = 0.9) {
+        let band = CAGradientLayer()
+        band.colors = [UIColor.white.withAlphaComponent(0).cgColor,
+                       UIColor.white.withAlphaComponent(0.45).cgColor,
+                       UIColor.white.withAlphaComponent(0).cgColor]
+        band.startPoint = CGPoint(x: 0, y: 0.5)
+        band.endPoint = CGPoint(x: 1, y: 0.5)
+        band.frame = CGRect(x: -bounds.width / 2, y: 0, width: bounds.width / 2, height: bounds.height)
+        layer.masksToBounds = true
+        layer.addSublayer(band)
+
+        let move = CABasicAnimation(keyPath: "position.x")
+        move.fromValue = -bounds.width / 4
+        move.toValue = bounds.width * 1.25
+        move.duration = duration
+        move.beginTime = CACurrentMediaTime() + delay
+        move.fillMode = .backwards
+        move.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        CATransaction.begin()
+        CATransaction.setCompletionBlock { band.removeFromSuperlayer() }
+        band.add(move, forKey: "shimmer")
+        CATransaction.commit()
+    }
+
     static func createSparkleImage() -> CGImage {
         let size: CGFloat = 20
         UIGraphicsBeginImageContextWithOptions(CGSize(width: size, height: size), false, 0)

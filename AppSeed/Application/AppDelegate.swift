@@ -15,7 +15,6 @@ import RevenueCat
 class AppDelegate: UIResponder, UIApplicationDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         AppGroupStorage.migrateThemePaletteToSharedDefaultsIfNeeded()
-        LanguageHelper.setAppLanguage()
         ReviewPromptManager.incrementSession()
         firebase()
         supabase()
@@ -58,6 +57,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         _ = SupabaseManager.shared
         configureDatabaseErrorHandling()
         monitorRealtimeStatus()
+        UserSessionManager.shared.observeAuthState()
     }
 
     private func monitorRealtimeStatus() {

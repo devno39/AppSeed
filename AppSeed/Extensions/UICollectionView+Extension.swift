@@ -41,3 +41,15 @@ extension UICollectionView {
         return true
     }
 }
+
+// MARK: - Grid
+extension UICollectionView {
+    // Inside the safe area: the phone's column count, and more once an item would outgrow its size on the widest phone.
+    func gridItemWidth(spacing: CGFloat, phoneColumns: Int) -> CGFloat {
+        let width = bounds.width - safeAreaInsets.left - safeAreaInsets.right
+        let widestPhoneItem = (.widestPhoneWidth - spacing * CGFloat(phoneColumns + 1)) / CGFloat(phoneColumns)
+        let fitting = ((width - spacing) / (widestPhoneItem + spacing) - 0.01).rounded(.up)
+        let columns = max(CGFloat(phoneColumns), fitting)
+        return ((width - spacing * (columns + 1)) / columns).rounded(.down)
+    }
+}

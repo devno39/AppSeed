@@ -15,6 +15,7 @@ final class SupabaseAppConfigHelper {
 
     // MARK: - Properties
     private var cache: [String: String] = [:]
+    private var needsRetry = false
 
     // MARK: - Init
     private init() {}
@@ -24,6 +25,7 @@ final class SupabaseAppConfigHelper {
         case minimumSupportedVersion = "minimum_supported_version"
         case termsContent = "terms_content"
         case privacyContent = "privacy_content"
+        case oneTimeOfferEnabled = "one_time_offer_enabled"
     }
 
     // MARK: - Fetch
@@ -44,13 +46,24 @@ final class SupabaseAppConfigHelper {
                             self.cache[key] = value
                         }
                     }
+                    self.needsRetry = false
                     completion?(true)
                 }
             } catch {
                 log(.error, .supabase, "AppConfig fetch failed: \(error.localizedDescription)")
-                await MainActor.run { completion?(false) }
+                await MainActor.run {
+                    self.needsRetry = true
+                    completion?(false)
+                }
             }
         }
+    }
+
+    // The splash read is the only one; if it failed (offline launch), the next foreground tries again.
+    func retryIfFailed() {
+        guard needsRetry else { return }
+        needsRetry = false
+        fetchAll()
     }
 
     // MARK: - Get

@@ -42,6 +42,7 @@ final class LoginViewModel: BaseViewModel, LoginViewModelProtocol {
 
     // MARK: - Apple Sign In
     func appleSignIn(_ from: UIViewController) {
+        AnalyticsHelper.funnel(.appleSignInTap)
         appleSignInService.signIn(from: from) { [weak self] result in
             guard let self else { return }
             switch result {
@@ -50,12 +51,14 @@ final class LoginViewModel: BaseViewModel, LoginViewModelProtocol {
             case .failure(let error):
                 let mapped = SupabaseAppleSignInError.map(error)
                 if case .cancelled = mapped {
+                    AnalyticsHelper.funnel(.appleSignInCancel)
                     ToastHelper.show(
-                        icon: Symbols.info_circle.symbolName,
+                        icon: .info_circle,
                         title: LoginLocalizable.apple_signin_error_cancelled
                     )
                     return
                 }
+                AnalyticsHelper.failure(.login, mapped)
                 AlertHelper.showAlert(
                     title: LoginLocalizable.apple_signin_error_title,
                     message: mapped.errorDescription
@@ -77,11 +80,7 @@ final class LoginViewModel: BaseViewModel, LoginViewModelProtocol {
             data["email"] = email
         }
 
-        if let appleFullName, !appleFullName.isEmpty {
-            data["display_name"] = appleFullName
-        }
-
-        userService.upsertOnLogin(userId: userId, data: data) { [weak self] error in
+        userService.upsertOnLogin(userId: userId, data: data, newAccountName: appleFullName) { [weak self] error in
             guard error == nil else { return }
             self?.loginSuccessClosure?(userId)
         }

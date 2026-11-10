@@ -112,8 +112,18 @@ final class PaywallViewController: BaseViewController<PaywallViewModel, PaywallR
         return button
     }()
 
+    private lazy var allPlansButton: UIButton = {
+        let button = UIButton(type: .system)
+        button.setTitle(PaywallLocalizable.offer_all_plans, for: .normal)
+        button.titleLabel?.font = .systemFont(ofSize: 12, weight: .regular)
+        button.tintColor = ColorText.textSecondary.color
+        button.isHidden = true
+        button.addTarget(self, action: #selector(allPlansTapped), for: .touchUpInside)
+        return button
+    }()
+
     private lazy var footerStack: UIStackView = {
-        let stack = UIStackView(arrangedSubviews: [restoreButton, termsButton, privacyButton])
+        let stack = UIStackView(arrangedSubviews: [allPlansButton, restoreButton, termsButton, privacyButton])
         stack.axis = .horizontal
         stack.spacing = 16
         stack.alignment = .center
@@ -132,6 +142,21 @@ final class PaywallViewController: BaseViewController<PaywallViewModel, PaywallR
 
     // MARK: - Properties
     private var selectedPlan: UserPlan = .yearly
+    private var offerCountdown: Timer?
+
+    // MARK: - Life Cycle
+    // Before the first frame: the card is built in viewDidLoad, when a first showing has no clock yet.
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        guard viewModel?.mode.offer != nil else { return }
+        OneTimeOfferManager.startWindow()
+        startOfferCountdown()
+    }
+
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        offerCountdown?.invalidate()
+    }
 
     // MARK: - Prepare
     override func prepare() {
@@ -151,6 +176,10 @@ final class PaywallViewController: BaseViewController<PaywallViewModel, PaywallR
         viewModel?.onPricesLoaded = { [weak self] in
             self?.configurePlans()
         }
+
+        viewModel?.onTrialEligibilityResolved = { [weak self] in
+            self?.configurePlans()
+        }
     }
 
     // MARK: - Features
@@ -167,6 +196,10 @@ final class PaywallViewController: BaseViewController<PaywallViewModel, PaywallR
 
     // MARK: - Plans
     private func configurePlans() {
+        if let offer = viewModel?.mode.offer {
+            configureOffer(offer)
+            return
+        }
         monthlyCard.configure(
             title: PaywallLocalizable.plan_monthly,
             price: viewModel?.monthlyPrice.isEmpty == false ? viewModel!.monthlyPrice : "—",
@@ -176,15 +209,64 @@ final class PaywallViewController: BaseViewController<PaywallViewModel, PaywallR
         yearlyCard.configure(
             title: PaywallLocalizable.plan_yearly,
             price: viewModel?.yearlyPrice.isEmpty == false ? viewModel!.yearlyPrice : "—",
-            period: PaywallLocalizable.plan_per_year,
+            period: viewModel?.yearlyCaption ?? PaywallLocalizable.plan_per_year,
             badge: viewModel?.yearlyDiscountBadge ?? PaywallLocalizable.plan_popular
         )
+        updateCTAButton()
     }
 
     private func selectPlan(_ plan: UserPlan) {
         selectedPlan = plan
         monthlyCard.setSelected(plan == .monthly)
         yearlyCard.setSelected(plan == .yearly)
+        updateCTAButton()
+    }
+
+    private func updateCTAButton() {
+        if let offer = viewModel?.mode.offer {
+            ctaButton.isEnabled = OneTimeOfferManager.remaining != nil
+            ctaButton.setTitle(String(format: PaywallLocalizable.offer_cta, offer.package.localizedPriceString), for: .normal)
+            return
+        }
+        ctaButton.isEnabled = viewModel?.hasPrices == true
+        ctaButton.setTitle(viewModel?.ctaTitle(for: selectedPlan), for: .normal)
+    }
+
+    // MARK: - Offer
+    // The yearly card carries the offer; the monthly one has nothing to compare against.
+    private func configureOffer(_ offer: OneTimeOffer) {
+        monthlyCard.isHidden = true
+        allPlansButton.isHidden = false
+        configureOfferCard(offer)
+        updateCTAButton()
+    }
+
+    private func configureOfferCard(_ offer: OneTimeOffer) {
+        let remaining = OneTimeOfferManager.remainingText(OneTimeOfferManager.remaining ?? 0)
+        yearlyCard.configure(
+            title: PaywallLocalizable.offer_title,
+            price: offer.package.localizedPriceString,
+            period: PaywallLocalizable.offer_caption,
+            badge: String(format: PaywallLocalizable.offer_badge, remaining)
+        )
+    }
+
+    // Ticks the card and the CTA's enabled state alone: the CTA may be showing a purchase in flight.
+    // An offer that runs out while the paywall is open can no longer be bought from it.
+    private func startOfferCountdown() {
+        guard let offer = viewModel?.mode.offer else { return }
+        offerCountdown?.invalidate()
+        offerCountdown = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+            self?.tickOffer(offer)
+        }
+        tickOffer(offer)
+    }
+
+    private func tickOffer(_ offer: OneTimeOffer) {
+        configureOfferCard(offer)
+        let isLive = OneTimeOfferManager.remaining != nil
+        ctaButton.isEnabled = isLive
+        if !isLive { offerCountdown?.invalidate() }
     }
 
     // MARK: - Actions
@@ -192,29 +274,63 @@ final class PaywallViewController: BaseViewController<PaywallViewModel, PaywallR
     @objc private func yearlyTapped() { selectPlan(.yearly) }
 
     @objc private func closeTapped() {
-        dismiss(animated: true)
+        router?.dismissPaywall(followUp: viewModel?.registerDismissal() ?? .none)
+    }
+
+    @objc private func allPlansTapped() {
+        router?.presentAllPlans()
     }
 
     @objc private func ctaTapped() {
-        ctaButton.showLoading()
-        viewModel?.purchase(plan: selectedPlan) { [weak self] success in
-            self?.ctaButton.hideLoading()
-            if success { self?.showPurchaseSuccess() }
+        setRequestInFlight(true)
+        viewModel?.purchase(plan: selectedPlan) { [weak self] outcome in
+            self?.handle(outcome)
         }
     }
 
     @objc private func restoreTapped() {
-        ctaButton.showLoading()
-        viewModel?.restore { [weak self] success in
-            self?.ctaButton.hideLoading()
-            if success { self?.showPurchaseSuccess() }
+        setRequestInFlight(true)
+        viewModel?.restore { [weak self] outcome in
+            self?.handle(outcome)
+        }
+    }
+
+    // A close mid-purchase would count as a dismissal; a plan picked mid-purchase would leave the
+    // CTA titled for the other plan.
+    private func setRequestInFlight(_ inFlight: Bool) {
+        if inFlight { ctaButton.showLoading() } else { ctaButton.hideLoading() }
+        closeButton.isEnabled = !inFlight
+        restoreButton.isEnabled = !inFlight
+        allPlansButton.isEnabled = !inFlight
+        planStack.isUserInteractionEnabled = !inFlight
+    }
+
+    private func handle(_ outcome: IAPHelper.PurchaseOutcome) {
+        setRequestInFlight(false)
+        switch outcome {
+        case .success:
+            showPurchaseSuccess()
+        case .cancelled:
+            break
+        case .failed:
+            ToastHelper.show(icon: .exclamationmark_triangle_fill,
+                             title: PaywallLocalizable.purchase_failed_title,
+                             subtitle: PaywallLocalizable.purchase_failed_subtitle)
+        case .pending:
+            ToastHelper.show(icon: .exclamationmark_triangle_fill,
+                             title: PaywallLocalizable.purchase_pending_title,
+                             subtitle: PaywallLocalizable.purchase_pending_subtitle)
+        case .nothingToRestore:
+            ToastHelper.show(icon: .exclamationmark_triangle_fill,
+                             title: PaywallLocalizable.restore_nothing_title,
+                             subtitle: PaywallLocalizable.restore_nothing_subtitle)
         }
     }
 
     private func showPurchaseSuccess() {
         dismiss(animated: true) {
             ToastHelper.show(
-                icon: "checkmark.seal.fill",
+                icon: .checkmark_seal_fill,
                 title: PaywallLocalizable.success_title,
                 subtitle: PaywallLocalizable.success_subtitle
             )

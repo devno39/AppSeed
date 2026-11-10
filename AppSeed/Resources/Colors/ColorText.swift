@@ -10,6 +10,7 @@ import UIKit
 enum ColorText: Colorable {
     case textPrimary
     case textSecondary
+    case onAccent
 
     var hex: Int {
         switch self {
@@ -17,6 +18,8 @@ enum ColorText: Colorable {
             return 0x1A1A1A
         case .textSecondary:
             return 0x808080
+        case .onAccent:
+            return 0xFFFFFF
         }
     }
 }

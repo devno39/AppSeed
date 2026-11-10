@@ -14,8 +14,8 @@ final class SupabaseItemService: ItemServiceProtocol {
     private var client: SupabaseClient { SupabaseManager.shared.client }
 
     // MARK: - Read
-    func getItems(userId: String, completion: @escaping AnyClosure<[ItemModel]>) {
-        SupabaseDatabaseHelper.getList(
+    func getItems(userId: String, completion: @escaping AnyClosure<Result<[ItemModel], Error>>) {
+        SupabaseDatabaseHelper.getListResult(
             .items,
             filterColumn: "user_id",
             filterValue: userId,
@@ -44,15 +44,23 @@ final class SupabaseItemService: ItemServiceProtocol {
                 log(.error, .supabase, "Realtime subscribe failed: items - \(error.localizedDescription)")
             }
 
-            self?.getItems(userId: userId, completion: completion)
+            self?.getItemsSkippingFailure(userId: userId, completion: completion)
 
             for await _ in onChange {
-                self?.getItems(userId: userId, completion: completion)
+                self?.getItemsSkippingFailure(userId: userId, completion: completion)
             }
         }
 
         return ListenerHandle {
             Task { await channel.unsubscribe() }
+        }
+    }
+
+    // A failed refetch keeps what the screen shows: an empty list would read as "everything deleted"
+    // to anything downstream (widgets, reminders). The helper has already surfaced the error.
+    private func getItemsSkippingFailure(userId: String, completion: @escaping AnyClosure<[ItemModel]>) {
+        getItems(userId: userId) { result in
+            if case .success(let items) = result { completion(items) }
         }
     }
 

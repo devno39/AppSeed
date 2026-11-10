@@ -22,6 +22,10 @@ final class SupabaseUserService: UserServiceProtocol {
         client.auth.currentUser != nil
     }
 
+    var signedInWithApple: Bool {
+        client.auth.currentUser?.identities?.contains { $0.provider == "apple" } == true
+    }
+
     func signOut() async throws {
         try await client.auth.signOut()
     }
@@ -73,7 +77,9 @@ final class SupabaseUserService: UserServiceProtocol {
     }
 
     // MARK: - Write
-    func upsertOnLogin(userId: String, data: [String: Any], completion: AnyClosure<Error?>?) {
+    // Apple shares the name only on the first sign-in, and it is only a new account's: an insert that
+    // skips existing rows carries it, so a name the user picked later is never overwritten.
+    func upsertOnLogin(userId: String, data: [String: Any], newAccountName: String?, completion: AnyClosure<Error?>?) {
         var jsonData: [String: AnyJSON] = [:]
         for (key, value) in data {
             if let string = value as? String {
@@ -84,33 +90,58 @@ final class SupabaseUserService: UserServiceProtocol {
         }
         jsonData["user_id"] = .string(userId)
 
-        SupabaseDatabaseHelper.upsert(.users, data: jsonData, completion: completion)
+        var newAccount = jsonData
+        newAccount["display_name"] = newAccountName.map { .string($0) }
+        SupabaseDatabaseHelper.upsert(.users, data: newAccount, ignoreDuplicates: true) { error in
+            guard error == nil else {
+                completion?(error)
+                return
+            }
+            SupabaseDatabaseHelper.upsert(.users, data: jsonData, completion: completion)
+        }
     }
 
-    func updateProfile(userId: String, fields: [String: Any], completion: AnyClosure<Error?>?) {
-        var jsonFields: [String: AnyJSON] = [:]
+    func updateProfile(userId: String, fields: [String: Any?], completion: AnyClosure<Error?>?) {
+        SupabaseDatabaseHelper.update(.users, id: userId, idColumn: "user_id", fields: Self.json(from: fields), completion: completion)
+    }
+
+    // A nil value is sent as null: an omitted key leaves a cleared field on the server.
+    static func json(from fields: [String: Any?]) -> [String: AnyJSON] {
+        var json: [String: AnyJSON] = [:]
         for (key, value) in fields {
-            if let string = value as? String {
-                jsonFields[key] = .string(string)
-            } else if let double = value as? Double {
-                jsonFields[key] = .double(double)
-            } else if let date = value as? Date {
-                jsonFields[key] = .string(ISO8601DateFormatter().string(from: date))
+            switch value {
+            case nil:
+                json[key] = .null
+            case let string as String:
+                json[key] = .string(string)
+            case let double as Double:
+                json[key] = .double(double)
+            case let date as Date:
+                json[key] = .string(ISO8601DateFormatter().string(from: date))
+            default:
+                log(.warning, .supabase, "updateProfile: unsupported value for \(key)")
             }
         }
-        SupabaseDatabaseHelper.update(.users, id: userId, idColumn: "user_id", fields: jsonFields, completion: completion)
+        return json
     }
 
     // MARK: - Delete
-    // delete_my_account (SECURITY DEFINER) atomically purges the account's rows and deletes the auth user.
-    // Storage cleanup (profile image) stays client-side.
-    func deleteAccount(userId: String, completion: @escaping AnyClosure<Error?>) {
+    // delete_my_account (SECURITY DEFINER, 005) purges the account's rows and queues its storage
+    // files in the same transaction — a client delete after it would run without a session.
+    // With an Apple code, revoke-apple-token runs the same RPC, then revokes the Apple token.
+    func deleteAccount(userId: String, appleAuthorizationCode: String?, completion: @escaping AnyClosure<Error?>) {
         Task {
             do {
-                try await client.rpc("delete_my_account").execute()
-                // Best-effort after the row is gone — deleting first left a live account with a broken avatar on RPC failure.
-                SupabaseStorageHelper.deleteImage(path: .profileImages, fileName: userId)
-                try await client.auth.signOut()
+                if let appleAuthorizationCode {
+                    try await client.functions.invoke(
+                        "revoke-apple-token",
+                        options: FunctionInvokeOptions(body: ["authorization_code": appleAuthorizationCode])
+                    )
+                } else {
+                    try await client.rpc("delete_my_account").execute()
+                }
+                // The account is gone; a failed /logout only leaves a session the SDK already dropped.
+                try? await client.auth.signOut()
 
                 await MainActor.run { completion(nil) }
             } catch {

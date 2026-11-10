@@ -48,17 +48,6 @@ class BaseNavigationController: UINavigationController {
 
     // MARK: - Private
     private func setBarAppearance() {
-        if #available(iOS 26, *) {
-            setGlassAppearance()
-        } else {
-            setClassicAppearance()
-        }
-
-        navigationBar.tintColor = Palette.palette1.color
-    }
-
-    @available(iOS 26, *)
-    private func setGlassAppearance() {
         // Let the system apply Liquid Glass — don't override background
         let appearance = UINavigationBarAppearance()
         appearance.configureWithDefaultBackground()
@@ -94,47 +83,7 @@ class BaseNavigationController: UINavigationController {
         navigationBar.standardAppearance = appearance
         navigationBar.compactAppearance = appearance
         navigationBar.scrollEdgeAppearance = appearance
-    }
-
-    private func setClassicAppearance() {
-        let appearance = UINavigationBarAppearance()
-        appearance.configureWithOpaqueBackground()
-        appearance.backgroundColor = ColorBackground.backgroundPrimary.color
-
-        let titleFont: UIFont = {
-            if let d = UIFont.systemFont(ofSize: 17, weight: .semibold).fontDescriptor.withDesign(.rounded) {
-                return UIFont(descriptor: d, size: 17)
-            }
-            return .systemFont(ofSize: 17, weight: .semibold)
-        }()
-        let largeTitleFont: UIFont = {
-            if let d = UIFont.systemFont(ofSize: 34, weight: .bold).fontDescriptor.withDesign(.rounded) {
-                return UIFont(descriptor: d, size: 34)
-            }
-            return .systemFont(ofSize: 34, weight: .bold)
-        }()
-
-        appearance.titleTextAttributes = [
-            .foregroundColor: ColorText.textPrimary.color,
-            .font: titleFont
-        ]
-        appearance.largeTitleTextAttributes = [
-            .foregroundColor: ColorText.textPrimary.color,
-            .font: largeTitleFont
-        ]
-
-        let backButtonAppearance = UIBarButtonItemAppearance()
-        backButtonAppearance.normal.titleTextAttributes = [
-            .foregroundColor: UIColor.clear
-        ]
-        appearance.backButtonAppearance = backButtonAppearance
-
-        appearance.shadowColor = .clear
-        appearance.shadowImage = UIImage()
-
-        navigationBar.standardAppearance = appearance
-        navigationBar.compactAppearance = appearance
-        navigationBar.scrollEdgeAppearance = appearance
+        navigationBar.tintColor = Palette.palette1.color
     }
 }
 

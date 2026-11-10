@@ -10,12 +10,7 @@ import UIKit
 final class FeedbackSheetViewController: FormBottomSheetViewController<FeedbackSheetViewModel, FeedbackSheetRouter> {
 
     // MARK: - UI
-    private lazy var feedbackField: FormTextView = {
-        FormTextView(
-            title: ProfileLocalizable.feedback_message_title,
-            placeholder: ProfileLocalizable.feedback_message_placeholder
-        )
-    }()
+    private lazy var feedbackField = FormTextView(placeholder: ProfileLocalizable.feedback_message_placeholder)
 
     // MARK: - Prepare
     override func prepare() {
@@ -39,7 +34,7 @@ final class FeedbackSheetViewController: FormBottomSheetViewController<FeedbackS
         viewModel?.onSendSuccess = { [weak self] in
             self?.dismiss(animated: true) {
                 ToastHelper.show(
-                    icon: "checkmark.seal.fill",
+                    icon: .checkmark_seal_fill,
                     title: ProfileLocalizable.feedback_success_title,
                     subtitle: ProfileLocalizable.feedback_success_message
                 )

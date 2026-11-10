@@ -15,7 +15,6 @@ final class BottomSheetBuilder: BaseBuilder {
     private let actions: [BottomSheetAction]
     private let button: BottomSheetButton?
     private let customView: UIView?
-    private let dismissesOnActionTap: Bool
     private let onDismiss: EmptyClosure?
 
     // MARK: - Init
@@ -25,7 +24,6 @@ final class BottomSheetBuilder: BaseBuilder {
         actions: [BottomSheetAction] = [],
         button: BottomSheetButton? = nil,
         customView: UIView? = nil,
-        dismissesOnActionTap: Bool = true,
         onDismiss: EmptyClosure? = nil
     ) {
         self.sheetTitle = title
@@ -33,7 +31,6 @@ final class BottomSheetBuilder: BaseBuilder {
         self.actions = actions
         self.button = button
         self.customView = customView
-        self.dismissesOnActionTap = dismissesOnActionTap
         self.onDismiss = onDismiss
     }
 
@@ -46,7 +43,6 @@ final class BottomSheetBuilder: BaseBuilder {
         viewModel.actions = actions
         viewModel.button = button
         viewModel.customView = customView
-        viewModel.dismissesOnActionTap = dismissesOnActionTap
         viewModel.onDismiss = onDismiss
 
         let viewController = BottomSheetViewController(viewModel: viewModel, router: router)

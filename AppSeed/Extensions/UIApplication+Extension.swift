@@ -6,7 +6,6 @@
 //
 
 import UIKit
-import StoreKit
 
 extension UIApplication {
     var appDelegate: AppDelegate? {
@@ -68,14 +67,8 @@ extension UIApplication {
         }
     }
 
-    // MARK: - Review
-    func requestReview() {
-        guard let windowScene = UIApplication.shared.keyWindow()?.windowScene else { return }
-        SKStoreReviewController.requestReview(in: windowScene)
-    }
-
     // MARK: - AppStore
-    private static let appStoreId = "6759197861"
+    private static let appStoreId = "APP_STORE_ID"
 
     static var appStoreURL: URL {
         URL(string: "https://apps.apple.com/app/id\(appStoreId)")!

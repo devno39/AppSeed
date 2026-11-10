@@ -60,7 +60,8 @@ already the generic form and these only add CoupleOS's own prefixes to it.
 is free of the location-domain welding), `ReviewPromptManager` (`milestone`, not `pair`),
 `SupabaseAppConfigHelper` (`select("key,value")`, which survives the table growing a
 non-text column), `AvatarView` (`placeholder`, not `egg`), `WidgetSyncService`,
-`DateHelper`, `KeychainHelper`, `PushNotificationManager`, `HudView`. The de-domaining
+`DateHelper`, `KeychainHelper`, `PushNotificationManager`, `HudView` (its glass look came
+over later; its accent tint stayed). The de-domaining
 done during the harvest is the reason — do not sync these back.
 
 Considered and left behind: the background-location stack (`067`, cheap/expensive write
@@ -70,6 +71,56 @@ model; the `push_outbox_enabled` kill switch and HMAC collapse-id — the switch
 pg_cron drain function the seed's template does not have, and the collapse-id belongs to
 the HMAC design the seed deliberately dropped. Porting half of either repeats the mistake
 this page already warns about.
+
+**2026-11-10** — CoupleOS `785c16a..2abcdf1` (215 commits, 2026-09-06 → 2026-11-04): every
+changed file outside the couple domain, diffed against the seed, then checked line by line
+before anything moved. Branch `harvest/2026-11-10`, one commit per group.
+
+| Taken | Why |
+|---|---|
+| iOS 26 base: deployment target, glass-only bars/FAB, `UIBarButtonItem(symbol:)`, `os.Logger` (also in the widget and NSE targets), soft top edge effect | CoupleOS moved to iOS 26; eight `#available` branches and a `debugPrint` logger were all that kept the seed below it. |
+| Wide and foldable screens: `addContentColumn`, `gridItemWidth`, `ResizingFlowLayout`, live re-layout in `ZoomTransition`/keyboard/confetti/crop | iPhone Duo-class widths stretched every screen edge to edge. Rules in `../patterns/duo-layout.md`. |
+| Glass family (`GlassView` + six components, glass HUD) | Content on coloured surfaces needed one material; it is for coloured backgrounds only, tinted on light ones. |
+| Sheets on the system sheet (`prepareFittedSheet`, `.fitted` detent), `FormHeroCard` / `FormGroupView`, accent surface, `.accent` / `.outline` buttons, toast + What's New rework | The hand-rolled sheet re-implemented dim, pan and keyboard and fired `onDismiss` zero or two times. See `../patterns/fitted-sheet.md`. |
+| `PurchaseOutcome`, lifetime plan, honest trial copy, `LaunchArgument` scheme switches, paywall decline sheet + 24-hour offer (`008_paywall_declines.sql`), `AnalyticsHelper` | A bare `Bool` purchase result left Ask to Buy, nothing-to-restore and failures silent. |
+| Remote sign-out, throttled last-seen and reconnects, Apple name for new accounts only, language follows iOS Settings, review second chance, month-end reminders, upload deadline, `getList` removed | Each was a live bug in the seed too (the language write froze the first language; reminders on the 29th–31st skipped months; a failed fetch read as an empty list). |
+| Widgets: `.widgetBackground { }` (StandBy copy), `widgetImage`, `isStandByDay`, `WidgetTimeline.minutes`, `WidgetEmptyState`, `LockWidgetKit`, per-kind `freshnessTTL`, `currentImageURL` / `carryForwardImage` | StandBy and the tinted/clear Home Screens drop the container background; content put there vanished. See `../patterns/standby-accented-widgets.md`. |
+| `WidgetSyncService` generations + `isSuperseded` + rerun waiters (surgical — the rest of the seed's version stays, see below) | A timed-out expensive run could land its write over a newer one, and a turned-away caller's completion never fired. |
+| Push: `device_tokens.environment` from `embedded.mobileprovision`, per-token APNs host, `DeepLinkRouter.url(for:)` (`?id=`) | `send-push` had a fixed sandbox host, so every production token got `BadDeviceToken` and was deleted. |
+| `x-internal-secret` on `send-push` / `purge-storage`, settled outbox rows refused | The anon key ships in the app and passes the gateway; anyone could re-send any outbox row or trigger a purge. |
+| `claim_storage_purge` / `finish_storage_purge`, re-arming `enqueue_storage_paths`, the `avatar_url` replacement trigger (CoupleOS 104/105 §5) | The queue could delete a file rewritten at the same path after it was queued (png → jpg → png avatar). |
+| `daily_activity` (097), `cron.job_run_details` retention (090) | DAU history was overwritten by `last_seen_at`; the cron run log filled CoupleOS's free-tier disk. See `../patterns/pg-cron-log-retention.md`. |
+| `revenuecat-webhook` reads `GET /v1/subscribers/{id}` | Events arrive out of order, `TRANSFER` has no `app_user_id`, lifetime has no expiry — the event's own expiry got all three wrong. |
+| `app_config` readable signed out, `is_public` dropped (121/122) | The splash's single pre-auth read decides a first install's whole session. Rule: no secrets in `app_config`. See `../patterns/splash-config-single-read.md`. |
+| `revoke-apple-token` + Apple re-authorization before deletion | Guideline 5.1.1(v); neither repo had it. Written here, not ported. |
+
+Adapted rather than copied: CoupleOS's `private` schema does not exist here, so 097/104 live in
+`public` with execute revoked; `user_id` is `uuid`, the bucket is `avatars`, the avatar column is
+`avatar_url` (a signed URL); 094's server half was already in `005_storage_purge.sql`.
+
+Considered and left behind this round (the item, then why):
+
+| Candidate | Why not (yet) |
+|---|---|
+| Theme modes (`SkyTheme`, `AppAppearance`) | The idea is generic, the colours are computed from the sky; it would replace `PaletteManager`. A rewrite, not a port. |
+| Widget fetches its own data (`SharedKeychain`, `widget-location`, widget push token) | Built for a partner's changes; breaks the "widgets never fetch" rule. Revisit for interactive or multi-device widgets. |
+| Background session load on silent push | The seed's rule is "`currentUser == nil` → return"; changing it changes CLAUDE.md. |
+| `BackgroundRefresh` (hourly `BGAppRefreshTask`) and with it `SyncReason.backgroundRefresh` | The skeleton is generic but its body is battery/location; the reason would have no caller. |
+| `WidgetPresenceHelper`, `widgetIsPro` / `serverFreeSince` | Only meaningful with a funnel event or a widget that reads the server. |
+| Push drain set (112/114/115 `claim_token` + `delivered_devices`/117/091) | The seed has no drain function; take it whole when an app adds one, not in halves. |
+| 113 storage path ownership, 089 `users.time_zone` | No client-written storage URL is queued here yet; no server-side local-time push. |
+| E-mail feedback, tab bar selected-symbol swap, Live Activities, Analytics off in the simulator, `OnboardingProgress` | Product or taste decisions, or no Firebase Analytics / onboarding in the seed yet. |
+| `LockSkyArc`, `CoupleCardSide`, `WidgetTimeline.skySlots`, `WidgetClock`, `read(ignoringAge:)` | Sky and partner domain, or the widget-fetch flow above. |
+| 104's one-time backfill | A new project has no stale avatars to sweep. |
+| ZoomTransition `backgroundColor` → `backdrop`, `FormBottomSheetBuilder` / `FormTextField` / `FormSegmentField` / `BaseSectionHeaderView` deletions, Lottie removal | API churn or seed stock CoupleOS no longer uses; the seed keeps its shelf. |
+| Profile's lifetime-offer card, the offer reveal animation, paywall "Try again", onboarding funnel steps, `-ForceOnboarding`, `PaywallSource`, `displayTitle`/`flag`, theme on the restart window, a lifetime product in `StoreKitConfig` | CoupleOS layout or style, CoupleOS-only scenes, or app-specific configuration. |
+| Reading `?id=` in a scene | The id travels in the URL; none of the seed's hosts has a detail screen to open yet. |
+| Remaining `UIScreen.main` deprecations, `.debug` for BaseViewController lifecycle logs | Small, unrelated to the sweep. |
+
+What changed in the "seed is ahead" list below: `WidgetSyncService` and
+`PushNotificationManager` took one surgical piece each (generations/waiters; the token
+environment) and stay otherwise as they were. `SupabaseAppConfigHelper` lost the
+`is_public` split with the table.
 
 ## The rule that decided what came over
 
@@ -107,7 +158,7 @@ rather than starting one.
 |---|---|
 | `LocationHelper` | Out. CoupleOS's version is welded to significant-location monitoring and partner sharing; write a generic one when an app needs location. |
 | Reachability / offline handling | Out. The Supabase SDK reconnects its own socket; anything beyond that is app-specific. |
-| Analytics event layer | Out. Firebase Analytics is linked but there is no typed event wrapper — event names are app-specific, so a template would have been speculative. |
+| Analytics event layer | In since 2026-11, narrowly. `AnalyticsHelper` carries two patterns that cost a release to learn: `flow_failed {flow, reason}` with the reason as an error code or case name (never a message), and one event *name* per funnel or review step, because GA shows a parameter only after it is registered as a custom dimension. The flows and steps are the seed's own (login, purchase, Apple sign-in, review ask); app events are added as cases. |
 | Debug / QA menu | Out. Useful, but not part of a seed's core. |
 | `PaperView` / `DrawingToolbar` | Out. A drawing engine is a product decision on its own. |
 | `CalendarMonthCell` | Out. The month grid was welded to domain rules. |
@@ -147,13 +198,31 @@ and follow with `supabase/tests/000_rls_baseline_test.sql` before trusting them.
 Everything behind the login screen is compile-verified only; the simulator cannot
 complete Sign in with Apple.
 
+The 2026-11-10 sync: Develop builds with the widget, NSE and share extension, 60 tests pass,
+SwiftLint is at zero, every edge function passes `deno check`, and every SQL template and test
+parses with libpg_query (pglast, plpgsql bodies included). **None of the SQL ran** — no local
+Postgres — so `tests/000`–`002` are written, not passed; they insert into `auth.users` and
+`storage.objects` directly, which a hosted project may restrict. Not observed at all: the StandBy
+and tinted/clear widget rendering, the APNs host switch against real tokens, the Apple revoke
+(it needs a device and a real `.p8`), and the revoke's own `credentialRevokedNotification`
+arriving mid-deletion (guarded by `isEndingSessionLocally`, not seen happen).
+
 ## Known placeholders
 
 `SUPABASE_URL` / `SUPABASE_ANON_KEY` (xcconfig), Terms and Privacy URLs
 (`Configuration`), the App Group id, `FeedbackHelper`'s endpoint and token, the
-APNs environment variables, `REVENUECAT_AUTH_HEADER`, `IAPHelper.apiKey`,
-`SUPABASE_PROJECT_REF` (`Scripts/supabase_query.sh`), and
-`TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHANNEL_ID`.
+APNs environment variables, `REVENUECAT_AUTH_HEADER`, `IAPHelper.apiKey`, the
+`premium` entitlement and the product ids in `UserPlan.productIds`,
+`SUPABASE_PROJECT_REF` (`Scripts/supabase_query.sh`), `APP_STORE_ID`
+(`UIApplication+Extension`), and `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHANNEL_ID`. Since 2026-11:
+the `exit_offer` offering (`OneTimeOffer`), `INTERNAL_FUNCTION_SECRET` (function secret and the
+`<internal-function-secret>` in the 005 cron block), `REVENUECAT_SECRET_KEY`, the `premium`
+entitlement constant in `revenuecat-webhook`, and `APPLE_TEAM_ID` / `APPLE_CLIENT_ID` /
+`APPLE_SIWA_KEY_ID` / `APPLE_SIWA_P8` for `revoke-apple-token`. All secrets are listed in
+`supabase/README.md` → Secrets.
+
+`APP_STORE_ID` used to hold CoupleOS's real App Store id, so the seed's rate and update
+links opened another app's store page.
 
 `IAPHelper.apiKey` used to hold a real-looking RevenueCat key carried in from another
 project. It is a placeholder now: a live key belonging to someone else's app silently

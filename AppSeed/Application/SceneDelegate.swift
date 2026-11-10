@@ -24,10 +24,24 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
             name: .sessionRevoked,
             object: nil
         )
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(handleSessionDidEndRemotely),
+            name: .sessionDidEndRemotely,
+            object: nil
+        )
     }
 
     // MARK: - Session
     @objc private func handleSessionRevoked() {
+        Self.setToWindow(LoginBuilder().build())
+    }
+
+    // Can fire at launch, while Splash still decides where to go — Splash and Login route themselves.
+    @objc private func handleSessionDidEndRemotely() {
+        let root = window?.rootViewController
+        let first = (root as? UINavigationController)?.viewControllers.first ?? root
+        guard !(first is SplashViewController), !(first is LoginViewController) else { return }
         Self.setToWindow(LoginBuilder().build())
     }
 
@@ -36,6 +50,12 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         guard let url = URLContexts.first?.url else { return }
         log(.info, .general, "Scene openURLContexts: \(url.absoluteString)")
         DeepLinkRouter.shared.handle(url: url)
+    }
+
+    // Not didBecomeActive: that also fires after Control Center or a system alert.
+    func sceneWillEnterForeground(_ scene: UIScene) {
+        ReviewPromptManager.recordOpen()
+        SupabaseAppConfigHelper.shared.retryIfFailed()
     }
 
     func sceneDidBecomeActive(_ scene: UIScene) {
@@ -86,7 +106,8 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
             with: window,
             duration: 0.5,
             options: .transitionCrossDissolve,
-            animations: { window.rootViewController = viewController },
+            // Inside the dissolve the new root's first layout would animate from a zero frame.
+            animations: { UIView.performWithoutAnimation { window.rootViewController = viewController } },
             completion: { _ in
                 // Drain a pending deep link once the tab bar is root; splash → login
                 // swaps preserve the URL until then.

@@ -25,7 +25,7 @@ struct RequestDALLE: RequestGPTProtocol {
         self.headers = makeHeaders()
         let prompt = preparePrompt(elements: elements, prompt: prompt)
         self.parameters = makeParameters(prompt: prompt)
-        log(.info, .network, "Dalle Prompt: \(prompt)")
+        log(.debug, .network, "Dalle Prompt: \(prompt)")
     }
 }
 

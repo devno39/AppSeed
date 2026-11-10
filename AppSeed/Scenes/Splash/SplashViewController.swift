@@ -142,7 +142,7 @@ final class SplashViewController: BaseViewController<SplashViewModel, SplashRout
 
     // MARK: - Route
     private func routeToNext() {
-        if !UserDefaultsWrapper.tutorials_seen {
+        if !UserDefaultsWrapper.tutorials_seen || LaunchArgument.forceTutorial.isEnabled {
             router?.showTutorial()
         } else if viewModel?.isUserLoggedIn ?? false {
             router?.showTabBar()

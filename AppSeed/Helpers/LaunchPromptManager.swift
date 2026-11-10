@@ -35,7 +35,7 @@ final class LaunchPromptManager {
     private let order: [LaunchPrompt] = [.permissions, .whatsNew, .onboardingPaywall, .review, .scheduledPaywall]
 
     // MARK: - Init
-    // Setup finishes behind an overFullScreen sheet, so no appearance callback follows it.
+    // Setup finishes behind a sheet that isn't full screen, so no appearance callback follows it.
     private init() {
         NotificationCenter.default.addObserver(self, selector: #selector(handleQueueTrigger), name: UIApplication.didBecomeActiveNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(handleQueueTrigger), name: .setupFlowDidComplete, object: nil)

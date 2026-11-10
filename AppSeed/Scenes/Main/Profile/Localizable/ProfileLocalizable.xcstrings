@@ -528,23 +528,6 @@
         }
       }
     },
-    "edit_name": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Name"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "İsim"
-          }
-        }
-      }
-    },
     "edit_name_placeholder": {
       "extractionState": "manual",
       "localizations": {
@@ -643,23 +626,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Gönder"
-          }
-        }
-      }
-    },
-    "feedback_message_title": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Message"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mesaj"
           }
         }
       }

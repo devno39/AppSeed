@@ -35,7 +35,7 @@ final class PickerSheetViewController: UIViewController {
     }()
 
     private lazy var doneButton: BaseButton = {
-        let button = BaseButton(style: .primary)
+        let button = BaseButton(style: .accent)
         button.setTitle(Localizable.ok, for: .normal)
         button.addTarget(self, action: #selector(doneTapped), for: .touchUpInside)
         return button

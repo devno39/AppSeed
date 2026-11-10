@@ -10,16 +10,21 @@ import RevenueCat
 
 // MARK: - Source
 protocol PaywallViewModelDataSource {
+    var mode: PaywallMode { get }
+    var hasPrices: Bool { get }
     var monthlyPrice: String { get }
     var yearlyPrice: String { get }
     var yearlyDiscountBadge: String? { get }
+    var yearlyCaption: String { get }
 }
 
 // MARK: - Function
 protocol PaywallViewModelFunctionSource {
     func fetchOfferings()
-    func purchase(plan: UserPlan, completion: @escaping BoolClosure)
-    func restore(completion: @escaping BoolClosure)
+    func ctaTitle(for plan: UserPlan) -> String
+    func purchase(plan: UserPlan, completion: @escaping AnyClosure<IAPHelper.PurchaseOutcome>)
+    func restore(completion: @escaping AnyClosure<IAPHelper.PurchaseOutcome>)
+    func registerDismissal() -> PaywallFollowUp
     func openTerms()
     func openPrivacy()
 }
@@ -34,17 +39,36 @@ final class PaywallViewModel: BaseViewModel, PaywallViewModelProtocol {
 
     // MARK: - Closure
     var onPricesLoaded: EmptyClosure?
+    var onTrialEligibilityResolved: EmptyClosure?
 
     // MARK: - Properties
+    let mode: PaywallMode
     private var offerings: Offerings?
     private(set) var monthlyPrice: String = ""
     private(set) var yearlyPrice: String = ""
     private(set) var yearlyDiscountBadge: String?
+    // Nil until StoreKit confirms a free trial: the paywall must not promise one it cannot deliver.
+    private(set) var trialDays: Int?
 
     // MARK: - Init
-    override init() {
+    init(mode: PaywallMode) {
+        self.mode = mode
         super.init()
         fetchOfferings()
+    }
+
+    // MARK: - DataSource
+    var hasPrices: Bool {
+        !monthlyPrice.isEmpty && !yearlyPrice.isEmpty
+    }
+
+    var yearlyCaption: String {
+        trialDays.map { String(format: PaywallLocalizable.yearly_caption_trial, $0) } ?? PaywallLocalizable.plan_per_year
+    }
+
+    func ctaTitle(for plan: UserPlan) -> String {
+        guard plan == .yearly, let trialDays else { return PaywallLocalizable.cta_continue }
+        return String(format: PaywallLocalizable.cta_trial, trialDays)
     }
 
     // MARK: - Offerings
@@ -61,38 +85,63 @@ final class PaywallViewModel: BaseViewModel, PaywallViewModelProtocol {
             }
 
             self.yearlyDiscountBadge = self.calculateYearlyDiscountBadge(from: offerings)
+            // Prices first; eligibility is a second round trip the paywall need not wait on.
             self.onPricesLoaded?()
+            self.resolveTrialEligibility()
+        }
+    }
+
+    // MARK: - Trial Eligibility
+    private func resolveTrialEligibility() {
+        guard let annual = offerings?.current?.annual,
+              let days = annual.storeProduct.introductoryDiscount?.freeTrialDays else { return }
+
+        IAPHelper.shared.isEligibleForIntroOffer(product: annual.storeProduct) { [weak self] eligible in
+            guard let self, eligible else { return }
+            self.trialDays = days
+            self.onTrialEligibilityResolved?()
         }
     }
 
     // MARK: - Discount
     private func calculateYearlyDiscountBadge(from offerings: Offerings) -> String? {
         guard let monthly = offerings.current?.monthly,
-              let annual = offerings.current?.annual else { return nil }
-
-        let monthlyAnnualEquivalent = monthly.storeProduct.price * 12
-        guard monthlyAnnualEquivalent > 0 else { return nil }
-
-        let ratio = (annual.storeProduct.price as NSDecimalNumber).doubleValue
-            / (monthlyAnnualEquivalent as NSDecimalNumber).doubleValue
-        let percent = Int(round((1 - ratio) * 100))
-        guard percent > 0 else { return nil }
+              let annual = offerings.current?.annual,
+              let percent = annual.storeProduct.price
+                .discountPercent(against: monthly.storeProduct.price * 12) else { return nil }
 
         return String(format: PaywallLocalizable.plan_save, percent)
     }
 
     // MARK: - Purchase
-    func purchase(plan: UserPlan, completion: @escaping BoolClosure) {
+    func purchase(plan: UserPlan, completion: @escaping AnyClosure<IAPHelper.PurchaseOutcome>) {
         guard let package = package(for: plan) else {
-            completion(false)
+            completion(.failed)
             return
         }
         IAPHelper.shared.purchase(package: package, completion: completion)
     }
 
     // MARK: - Restore
-    func restore(completion: @escaping BoolClosure) {
+    func restore(completion: @escaping AnyClosure<IAPHelper.PurchaseOutcome>) {
         IAPHelper.shared.restorePurchases(completion: completion)
+    }
+
+    // MARK: - Dismissal
+    // Every close without a purchase counts; the third one asks why, and the offer follows if it is on.
+    func registerDismissal() -> PaywallFollowUp {
+        // Closing the offer itself is the answer; it never asks again.
+        guard mode.offer == nil else { return .none }
+        switch OneTimeOfferManager.registerDismissal() {
+        case .none:
+            return .none
+        case .ask:
+            OneTimeOfferManager.markAsked()
+            guard OneTimeOfferManager.isOfferEnabled else { return .ask(offer: nil) }
+            return .ask(offer: OneTimeOfferManager.offer(from: offerings))
+        case .offerOnly:
+            return OneTimeOfferManager.offer(from: offerings).map { .offer($0) } ?? .none
+        }
     }
 
     // MARK: - Links
@@ -108,10 +157,11 @@ final class PaywallViewModel: BaseViewModel, PaywallViewModelProtocol {
 
     // MARK: - Private
     private func package(for plan: UserPlan) -> Package? {
+        if let offer = mode.offer { return offer.package }
         switch plan {
         case .monthly: return offerings?.current?.monthly
         case .yearly:  return offerings?.current?.annual
-        case .free:    return nil
+        case .free, .lifetime: return nil
         }
     }
 }

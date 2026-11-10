@@ -23,7 +23,7 @@ struct RequestReplicate: RequestGPTProtocol {
         let prompt = preparePrompt(elements: elements, prompt: prompt)
         self.headers = makeHeaders()
         self.parameters = makeParameters(prompt: prompt)
-        log(.info, .network, "Replicate Prompt: \(prompt)")
+        log(.debug, .network, "Replicate Prompt: \(prompt)")
     }
 }
 

@@ -47,6 +47,16 @@ final class ItemModelTests: XCTestCase {
         XCTAssertNil(object["userId"])
     }
 
+    func testClearedFieldsGoOutAsNull() throws {
+        let item = ItemModel(userId: "u", title: "t")
+
+        let data = try JSONEncoder().encode(item)
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+
+        XCTAssertTrue(object["note"] is NSNull)
+        XCTAssertTrue(object["emoji"] is NSNull)
+    }
+
     // MARK: - Defaults
     func testNewItemStartsUndoneWithALowercasedId() {
         let item = ItemModel(userId: "u", title: "t")

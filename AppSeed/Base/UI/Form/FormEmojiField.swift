@@ -16,28 +16,16 @@ final class FormEmojiField: UIView {
         return label
     }()
 
-    private lazy var scrollView: UIScrollView = {
-        let view = UIScrollView()
-        view.showsHorizontalScrollIndicator = false
-        return view
-    }()
-
     private lazy var stackView: UIStackView = {
         let stack = UIStackView()
         stack.axis = .horizontal
-        stack.spacing = 8
+        stack.spacing = tileSpacing
+        stack.distribution = .fillEqually
         return stack
     }()
 
-    private lazy var addButton: UIButton = {
-        let button = UIButton(type: .system)
-        let config = UIImage.SymbolConfiguration(pointSize: 18, weight: .medium)
-        button.setImage(UIImage(systemName: Symbols.plus.symbolName, withConfiguration: config), for: .normal)
-        button.tintColor = ColorText.textSecondary.color
-        button.backgroundColor = ColorBackground.backgroundSecondary.color
-        button.layer.cornerRadius = 12
-        button.layer.borderWidth = 1.5
-        button.setBorderColor(ColorBackground.backgroundBorder.color)
+    private lazy var addButton: EmojiTileButton = {
+        let button = EmojiTileButton()
         button.addTarget(self, action: #selector(addButtonTapped), for: .touchUpInside)
         return button
     }()
@@ -51,11 +39,15 @@ final class FormEmojiField: UIView {
         return field
     }()
 
+    // MARK: - Constants
+    private let tileSpacing: CGFloat = 6
+    private let tileHeight: CGFloat = 42
+
     // MARK: - Properties
     private let emojis: [String]
     private var selectedIndex: Int? = 0
     private var customEmoji: String?
-    private var emojiButtons: [UIButton] = []
+    private var emojiButtons: [EmojiTileButton] = []
 
     // MARK: - Defaults
     static let dateEmojis = ["🗓️", "❤️", "🎂", "💍", "🎉", "✈️"]
@@ -67,10 +59,11 @@ final class FormEmojiField: UIView {
     var onEmojiChange: AnyClosure<String?>?
 
     // MARK: - Init
-    init(title: String, emojis: [String] = FormEmojiField.dateEmojis) {
+    init(title: String? = nil, emojis: [String] = FormEmojiField.dateEmojis) {
         self.emojis = emojis
         super.init(frame: .zero)
         titleLabel.text = title
+        titleLabel.isHidden = title == nil
         draw()
         buildEmojiButtons()
         updateSelection()
@@ -124,57 +117,28 @@ final class FormEmojiField: UIView {
     // MARK: - Private
     private func buildEmojiButtons() {
         for (index, emoji) in emojis.enumerated() {
-            let button = UIButton(type: .system)
+            let button = EmojiTileButton()
             button.setTitle(emoji, for: .normal)
-            button.titleLabel?.font = .systemFont(ofSize: 22)
-            button.backgroundColor = ColorBackground.backgroundSecondary.color
-            button.layer.cornerRadius = 12
-            button.layer.borderWidth = 0
-            button.setBorderColor(Palette.palette1.color)
             button.tag = index
             button.addTarget(self, action: #selector(emojiTapped(_:)), for: .touchUpInside)
-
-            button.snp.makeConstraints {
-                $0.width.height.equalTo(44)
-            }
-
             stackView.addArrangedSubview(button)
             emojiButtons.append(button)
-        }
-
-        addButton.snp.makeConstraints {
-            $0.width.height.equalTo(44)
         }
         stackView.addArrangedSubview(addButton)
     }
 
     private func updateSelection() {
         for (index, button) in emojiButtons.enumerated() {
-            let isSelected = (customEmoji == nil) && (index == selectedIndex)
-            button.layer.borderWidth = isSelected ? 2 : 0
-            button.backgroundColor = isSelected
-                ? ColorBackground.backgroundTertiary.color
-                : ColorBackground.backgroundSecondary.color
+            button.setChosen(customEmoji == nil && index == selectedIndex)
         }
-
-        let addSelected = customEmoji != nil
-        addButton.layer.borderWidth = addSelected ? 2 : 1.5
-        addButton.layer.borderColor = addSelected
-            ? Palette.palette1.color.cgColor
-            : ColorBackground.backgroundBorder.color.cgColor
-        addButton.backgroundColor = addSelected
-            ? ColorBackground.backgroundTertiary.color
-            : ColorBackground.backgroundSecondary.color
-
+        addButton.setChosen(customEmoji != nil)
         if let customEmoji {
             addButton.setImage(nil, for: .normal)
             addButton.setTitle(customEmoji, for: .normal)
-            addButton.titleLabel?.font = .systemFont(ofSize: 22)
         } else {
             addButton.setTitle(nil, for: .normal)
-            let config = UIImage.SymbolConfiguration(pointSize: 18, weight: .medium)
+            let config = UIImage.SymbolConfiguration(pointSize: 16, weight: .semibold)
             addButton.setImage(UIImage(systemName: Symbols.plus.symbolName, withConfiguration: config), for: .normal)
-            addButton.tintColor = ColorText.textSecondary.color
         }
     }
 
@@ -205,30 +169,72 @@ extension FormEmojiField: UITextFieldDelegate {
     }
 }
 
+// MARK: - EmojiTileButton
+private final class EmojiTileButton: UIButton {
+
+    // MARK: - UI
+    private lazy var glassView = FormGlassView(cornerRadius: cornerRadius)
+
+    // MARK: - Constants
+    private let cornerRadius = FormHeroCard.innerCornerRadius
+
+    // MARK: - Properties
+    private var isChosen = false
+
+    // MARK: - Init
+    init() {
+        super.init(frame: .zero)
+        titleLabel?.font = .systemFont(ofSize: 21)
+        tintColor = ColorText.textSecondary.color
+        layer.cornerRadius = cornerRadius
+        layer.cornerCurve = .continuous
+        insertSubview(glassView, at: 0)
+        glassView.snp.makeConstraints { $0.edges.equalToSuperview() }
+        setChosen(false)
+        // Border colours are CGColors, resolved once; they follow the appearance only when set again.
+        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (button: EmojiTileButton, _) in
+            button.setChosen(button.isChosen)
+        }
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    // MARK: - Layout
+    // UIButton makes its image view only when the + symbol is first set, and slips it in at the back.
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        sendSubviewToBack(glassView)
+    }
+
+    // MARK: - Configure
+    func setChosen(_ chosen: Bool) {
+        isChosen = chosen
+        layer.borderWidth = chosen ? 2 : 0
+        layer.borderColor = ColorText.textPrimary.color.cgColor
+    }
+}
+
 // MARK: - Draw
 extension FormEmojiField {
     private func draw() {
         addSubview(titleLabel)
-        addSubview(scrollView)
+        addSubview(stackView)
         addSubview(hiddenTextField)
         hiddenTextField.snp.makeConstraints { $0.size.equalTo(0); $0.leading.top.equalToSuperview() }
-        scrollView.addSubview(stackView)
 
         titleLabel.snp.makeConstraints {
-            $0.top.equalToSuperview()
-            $0.leading.trailing.equalToSuperview()
+            $0.top.leading.trailing.equalToSuperview()
         }
-
-        scrollView.snp.makeConstraints {
-            $0.top.equalTo(titleLabel.snp.bottom).offset(8)
-            $0.leading.trailing.equalToSuperview()
-            $0.height.equalTo(44)
-            $0.bottom.equalToSuperview()
-        }
-
         stackView.snp.makeConstraints {
-            $0.edges.equalToSuperview()
-            $0.height.equalToSuperview()
+            if titleLabel.isHidden {
+                $0.top.equalToSuperview()
+            } else {
+                $0.top.equalTo(titleLabel.snp.bottom).offset(8)
+            }
+            $0.leading.trailing.bottom.equalToSuperview()
+            $0.height.equalTo(tileHeight)
         }
     }
 }

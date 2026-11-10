@@ -35,7 +35,9 @@ extension UIColor {
     var rgbHex: Int {
         var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
         getRed(&r, green: &g, blue: &b, alpha: &a)
-        return (Int(r * 255) << 16) | (Int(g * 255) << 8) | Int(b * 255)
+        // Extended-range colours (the system colour picker's P3) reach past 0...1.
+        let channel = { (value: CGFloat) in Int((min(max(value, 0), 1) * 255).rounded()) }
+        return (channel(r) << 16) | (channel(g) << 8) | channel(b)
     }
 
     // MARK: - CSS
@@ -60,5 +62,18 @@ extension UIColor {
         let image = UIGraphicsGetImageFromCurrentImageContext() ?? UIImage()
         UIGraphicsEndImageContext()
         return image
+    }
+}
+
+// MARK: - Blend
+extension UIColor {
+    // Linear mix in sRGB; amount 0 keeps self, 1 returns other.
+    func blended(with other: UIColor, amount: CGFloat) -> UIColor {
+        var r1: CGFloat = 0, g1: CGFloat = 0, b1: CGFloat = 0, a1: CGFloat = 0
+        var r2: CGFloat = 0, g2: CGFloat = 0, b2: CGFloat = 0, a2: CGFloat = 0
+        getRed(&r1, green: &g1, blue: &b1, alpha: &a1)
+        other.getRed(&r2, green: &g2, blue: &b2, alpha: &a2)
+        return UIColor(red: r1 + (r2 - r1) * amount, green: g1 + (g2 - g1) * amount,
+                       blue: b1 + (b2 - b1) * amount, alpha: a1 + (a2 - a1) * amount)
     }
 }

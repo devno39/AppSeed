@@ -85,9 +85,9 @@ private lazy var tableView: BaseTableView = {
 ## Cross-cutting invariants
 
 - **Widgets can't do realtime.** The app writes App-Group snapshots (`AppGroupStorage` + `*WidgetMetadata` Codable structs), then calls `WidgetCenter.shared.reloadTimelines(ofKind:)`. Feature writes route through the `WidgetSync` registry: new widget = new `WidgetSyncKind` + a `WidgetSyncHandler`. Widgets read snapshots — they never fetch. See `AppSeedWidgets/README.md`.
-- **Push pipeline has 4 hard rules** (no hybrid `alert`+`content-available` payloads, one event = one `push_outbox` row, loc-key deploy order, silent-push cold-launch race) — read `supabase/README.md` before touching anything push-related.
+- **Push pipeline has 4 hard rules** (no hybrid `alert`+`content-available` payloads, one event = one `push_outbox` row, loc-key deploy order, silent-push cold-launch race) — read `supabase/README.md` before touching anything push-related. Scheduled edge functions also require `x-internal-secret`: the anon key ships in the app and passes the gateway.
 - **Storage has 3 hard rules** (policies OR together so one bucket-wide policy cancels the narrow ones, the owner id goes in the object path from day one, a file's path is queued *before* the row naming it is deleted) — read `supabase/README.md` before touching buckets or policies.
-- **Remote config the splash reads must be public.** The version gate runs before auth, so an `authenticated`-only read policy silently skips it for signed-out users — the ones a forced update is for. `app_config.is_public` exists for that row and no other.
+- **`app_config` is readable signed out — no secrets in it.** The splash reads it once, before auth, so a signed-in-only row is invisible for a first install's whole first session (the force-update gate never fires, panel flags read as off). Secrets live in edge-function env. See `docs/patterns/splash-config-single-read.md`.
 - **No prompt presents on its own at launch.** Permissions, What's New, the onboarding paywall, the review ask and the scheduled paywall all go through `LaunchPromptManager` — the order and the "is it due" rules live there, scenes only register *how* to present. Adding a launch-time sheet means adding a `LaunchPrompt` case, not a `viewDidAppear` check. Three rules the registrations encode: count on presentation (not before it), report the dismissal so the next one can run, and settle a prompt via `!shouldShow()` rather than a "has been shown" flag. Read `AppSeed/Helpers/README.md` → Launch prompts. Trim `PermissionType` to what the app actually asks for: `allGranted` requires every case.
 - **Silent-push cold-launch race.** A silent push can launch the app in the background and race the splash. The defense is `SplashViewController.startWhenForeground()` (hold the flow until foregrounded) plus a SceneDelegate fallback; `handleSilentPush` must guard `currentUser == nil` and do no heavy work on background launches.
 
@@ -104,7 +104,7 @@ private lazy var tableView: BaseTableView = {
 | `AppSeedWidgets/README.md` | Widget extension: kind table, snapshot reads, lock-screen rules |
 | `supabase/README.md` | Edge functions + push pipeline 4 hard rules + SQL templates |
 | `docs/templates/` | Process-doc skeletons (brainstorm, plan, release, review) |
-| `docs/patterns/` | Reusable recipe write-ups (optimistic sync, listener guards, cold-launch defer) |
+| `docs/patterns/` | Reusable recipe write-ups (optimistic sync, listener guards, cold-launch defer, duo layout, fitted sheet, StandBy/accented widgets, splash config read, pg_cron log retention, onboarding default, session-scope didSet) |
 | `docs/brainstorms/` | Your app's requirements docs (empty on a fresh clone) |
 | `docs/plans/` | Your app's implementation plans (empty on a fresh clone) |
 | `docs/reviews/` | Your app's review reports (empty on a fresh clone) |

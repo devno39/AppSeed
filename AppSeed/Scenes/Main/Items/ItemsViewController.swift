@@ -59,6 +59,20 @@ final class ItemsViewController: BaseViewController<ItemsViewModel, ItemsRouter>
         viewModel?.itemsDidChange = { [weak self] in
             self?.tableView.reloadData()
         }
+
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(handleRealtimeReconnect),
+            name: .realtimeDidReconnect,
+            object: nil
+        )
+    }
+
+    // MARK: - Realtime
+    // Realtime does not replay what changed while the socket was down; a fresh listener refetches.
+    @objc private func handleRealtimeReconnect() {
+        guard viewIfLoaded?.window != nil else { return }
+        viewModel?.startListening()
     }
 
     // MARK: - Actions

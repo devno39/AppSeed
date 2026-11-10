@@ -10,12 +10,7 @@ import UIKit
 final class SetupFlowViewController: FormBottomSheetViewController<SetupFlowViewModel, SetupFlowRouter> {
 
     // MARK: - UI
-    private lazy var nameField: FormTextField = {
-        FormTextField(
-            title: SetupLocalizable.name_label,
-            placeholder: SetupLocalizable.name_placeholder
-        )
-    }()
+    private lazy var heroCard = FormHeroCard(placeholder: SetupLocalizable.name_placeholder)
 
     private lazy var birthDateField: FormDatePickerField = {
         FormDatePickerField(
@@ -50,7 +45,7 @@ final class SetupFlowViewController: FormBottomSheetViewController<SetupFlowView
             self.updateSaveButton(enabled: self.viewModel?.isSaveEnabled ?? false)
         }
 
-        nameField.onTextChange = { [weak self] text in
+        heroCard.onTitleChange = { [weak self] text in
             self?.viewModel?.displayName = text
         }
 
@@ -63,15 +58,15 @@ final class SetupFlowViewController: FormBottomSheetViewController<SetupFlowView
 
     // MARK: - Private
     private func setupForm() {
-        addFormItem(nameField)
-        addFormItem(birthDateField)
+        addFormItem(heroCard)
+        addFormItem(FormGroupView(rows: [birthDateField]))
     }
 
     private func prefillData() {
         let user = UserSessionManager.shared.currentUser
         let name = user?.displayName ?? ""
         if !name.isEmpty {
-            nameField.setText(name)
+            heroCard.setTitle(name)
             viewModel?.displayName = name
         }
         if let birthDate = user?.birthDate {

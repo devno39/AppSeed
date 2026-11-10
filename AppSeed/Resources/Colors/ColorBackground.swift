@@ -9,6 +9,8 @@ import UIKit
 
 enum ColorBackground: Colorable {
     case backgroundPrimary
+    case surface
+    case control
     case backgroundSecondary
     case backgroundTertiary
     case backgroundBorder
@@ -18,6 +20,10 @@ enum ColorBackground: Colorable {
         switch self {
         case .backgroundPrimary:
             return 0xF8F8F8
+        case .surface:
+            return 0xFFFFFF
+        case .control:
+            return 0xEEEEEE
         case .backgroundSecondary:
             return 0xFFFFFF
         case .backgroundTertiary:

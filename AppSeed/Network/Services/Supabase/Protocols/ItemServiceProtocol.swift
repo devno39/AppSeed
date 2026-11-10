@@ -10,7 +10,7 @@ import Foundation
 protocol ItemServiceProtocol {
 
     // MARK: - Read
-    func getItems(userId: String, completion: @escaping AnyClosure<[ItemModel]>)
+    func getItems(userId: String, completion: @escaping AnyClosure<Result<[ItemModel], Error>>)
     func listenItems(userId: String, completion: @escaping AnyClosure<[ItemModel]>) -> ListenerHandle
 
     // MARK: - Write

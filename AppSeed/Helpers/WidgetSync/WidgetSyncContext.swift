@@ -16,4 +16,7 @@ struct WidgetSyncContext {
     // Placeholder in the seed — wire to the real premium state to gate locked widgets.
     let isPro: Bool
     let reason: SyncReason
+
+    // True once a newer run of the kind has started: this one's late write would overwrite it.
+    var isSuperseded: () -> Bool = { false }
 }
