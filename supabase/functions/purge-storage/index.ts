@@ -4,7 +4,7 @@
 // is garbage (public.list_orphan_storage_objects + public.storage_purge_queue),
 // this function deletes it with the service-role key. It never decides on its own.
 //
-// Invocation:
+// Invocation (both carry the x-internal-secret header, INTERNAL_FUNCTION_SECRET):
 //   - pg_cron → net.http_post (see 005_storage_purge.sql)
 //   - manually with { "dry_run": true } to see what would go
 //
@@ -12,6 +12,7 @@
 
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
+import { hasInternalSecret } from "../_shared/internal_secret.ts";
 
 const BUCKET = "avatars";
 const DELETE_CHUNK = 100;
@@ -24,6 +25,8 @@ function mustEnv(key: string): string {
   return value;
 }
 
+const INTERNAL_FUNCTION_SECRET = mustEnv("INTERNAL_FUNCTION_SECRET");
+
 const admin = createClient(
   mustEnv("SUPABASE_URL"),
   mustEnv("SUPABASE_SERVICE_ROLE_KEY"),
@@ -31,6 +34,10 @@ const admin = createClient(
 );
 
 Deno.serve(async (req) => {
+  if (!hasInternalSecret(req, INTERNAL_FUNCTION_SECRET)) {
+    return Response.json({ error: "forbidden" }, { status: 403 });
+  }
+
   let dryRun = false;
   let minAgeHours = DEFAULT_MIN_AGE_HOURS;
 

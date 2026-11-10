@@ -17,6 +17,22 @@ into the next app's own Supabase project, fill the env placeholders, and deploy.
 Deploying an edge function change is mandatory before testing from iOS — local edits
 do nothing until deployed.
 
+### Secrets
+
+Set with `supabase secrets set NAME=value`; none of them live in the repo. `SUPABASE_URL` and
+`SUPABASE_SERVICE_ROLE_KEY` are provided by the platform.
+
+| Secret | Used by | What |
+|---|---|---|
+| `INTERNAL_FUNCTION_SECRET` | `send-push`, `purge-storage` | Shared with the pg_cron job that calls them, sent as `x-internal-secret` (`_shared/internal_secret.ts`). Any long random string; the cron block in `005_storage_purge.sql` carries the same value. |
+| `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_P8`, `APNS_TOPIC` | `send-push` | APNs auth key (`.p8` base64-encoded), team id, bundle id |
+| `REVENUECAT_AUTH_HEADER` | `revenuecat-webhook` | The Authorization value configured on the RevenueCat webhook |
+| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHANNEL_ID` | `feedback` | Support channel destination |
+
+**Scheduled functions check `x-internal-secret`, not just the JWT.** The anon key ships inside the
+app, and the gateway's JWT check accepts it — so without the header anyone could re-send outbox
+rows or trigger a purge. `send-push` also refuses rows that are already dispatched or failed.
+
 ## Push pipeline — 4 hard rules
 
 Every push-related change must respect all four. Each rule exists because breaking it

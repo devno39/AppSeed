@@ -136,8 +136,11 @@ commit;
 -- =====================================================
 -- Scheduling (run once, in the SQL editor)
 -- =====================================================
--- Needs the pg_cron and pg_net extensions, plus the function's own URL and the
--- service-role key. Keep the key out of migrations — paste it here manually.
+-- Needs the pg_cron and pg_net extensions, plus the function's own URL, the
+-- service-role key and INTERNAL_FUNCTION_SECRET (the same value set with
+-- `supabase secrets set`). Keep both out of migrations — paste them here manually.
+-- Without the x-internal-secret header the function answers 403: the anon key ships
+-- inside the app, so the gateway's JWT check alone would let anyone trigger a purge.
 --
 --   select cron.schedule(
 --     'purge-storage-daily', '17 3 * * *',
@@ -145,8 +148,9 @@ commit;
 --          url     := 'https://<project-ref>.supabase.co/functions/v1/purge-storage',
 --          headers := jsonb_build_object(
 --                       'Content-Type', 'application/json',
---                       'Authorization', 'Bearer <service-role-key>'),
+--                       'Authorization', 'Bearer <service-role-key>',
+--                       'x-internal-secret', '<internal-function-secret>'),
 --          body    := '{}'::jsonb) $$);
 --
 -- Dry run first — it deletes nothing and reports what it would remove:
---   curl -X POST .../functions/v1/purge-storage -d '{"dry_run": true}'
+--   curl -X POST .../functions/v1/purge-storage -H 'x-internal-secret: <internal-function-secret>' -d '{"dry_run": true}'

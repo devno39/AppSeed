@@ -87,7 +87,8 @@ alter table public.push_outbox enable row level security;
 -- Example: AFTER INSERT trigger that enqueues one visible push (hard rule #2:
 -- exactly one push_outbox row per event — never a silent + a visible row for the
 -- same event). Commented out; adapt the source table + loc-keys per app, then have
--- pg_cron poll pending rows and invoke the send-push edge function with their ids.
+-- pg_cron poll pending rows and invoke the send-push edge function with their ids,
+-- passing the x-internal-secret header (INTERNAL_FUNCTION_SECRET) — see 005's cron block.
 -- =====================================================
 -- create or replace function public.enqueue_example_push()
 -- returns trigger

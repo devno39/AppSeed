@@ -1,6 +1,7 @@
 // send-push — push pipeline worker (template skeleton).
 //
-// Invoked by pg_cron with a batch of push_outbox row IDs. For each row:
+// Invoked by pg_cron with a batch of push_outbox row IDs and the x-internal-secret header
+// (INTERNAL_FUNCTION_SECRET). For each row still pending:
 //   1. Load the outbox row + the recipient's device tokens (service role bypasses
 //      RLS — this function is the only writer/drainer of push_outbox).
 //   2. Mint an APNs ES256 JWT (module-scope cached — see getOrMintJwt).
@@ -20,6 +21,7 @@
 
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient, SupabaseClient } from "jsr:@supabase/supabase-js@2";
+import { hasInternalSecret } from "../_shared/internal_secret.ts";
 
 const MAX_OUTBOX_IDS = 200;
 const MAX_ATTEMPTS = 3;
@@ -32,6 +34,7 @@ const PERMANENT_400_REASONS = new Set(["BadDeviceToken", "DeviceTokenNotForTopic
 
 const SUPABASE_URL = mustEnv("SUPABASE_URL");
 const SUPABASE_SERVICE_ROLE_KEY = mustEnv("SUPABASE_SERVICE_ROLE_KEY");
+const INTERNAL_FUNCTION_SECRET = mustEnv("INTERNAL_FUNCTION_SECRET");
 
 // APNs credentials — all placeholders, set as edge-function secrets:
 //   APNS_KEY_ID  — the .p8 key's Key ID (10 chars)
@@ -67,9 +70,14 @@ interface OutboxRow {
     visible_body_key: string | null;
     visible_loc_args: unknown[] | null;
     attempts: number;
+    dispatched_at: string | null;
+    failed_at: string | null;
 }
 
 Deno.serve(async (req) => {
+    if (!hasInternalSecret(req, INTERNAL_FUNCTION_SECRET)) {
+        return json({ error: "forbidden" }, 403);
+    }
     try {
         const body = await req.json().catch(() => null) as { outbox_ids?: unknown } | null;
         if (!body || !Array.isArray(body.outbox_ids)) {
@@ -98,7 +106,7 @@ Deno.serve(async (req) => {
 
 async function processOutboxId(outboxId: number) {
     const { data: row, error: rowErr } = await admin.from("push_outbox")
-        .select("id, recipient_user_id, channel, kinds, visible_title_key, visible_body_key, visible_loc_args, attempts")
+        .select("id, recipient_user_id, channel, kinds, visible_title_key, visible_body_key, visible_loc_args, attempts, dispatched_at, failed_at")
         .eq("id", outboxId)
         .maybeSingle();
 
@@ -106,6 +114,8 @@ async function processOutboxId(outboxId: number) {
     if (!row) return { outbox_id: outboxId, status: "skipped" };
 
     const typed = row as OutboxRow;
+    // A settled row is never sent again, whoever names it.
+    if (typed.dispatched_at !== null || typed.failed_at !== null) return { outbox_id: outboxId, status: "skipped" };
 
     if (typed.attempts >= MAX_ATTEMPTS) {
         await markFailed(outboxId, `max attempts (${MAX_ATTEMPTS}) reached`);
