@@ -11,7 +11,7 @@ into the next app's own Supabase project, fill the env placeholders, and deploy.
 |---|---|
 | `send-push/` | Push pipeline worker. Invoked by pg_cron with a batch of `push_outbox` row IDs: loads outbox rows + recipient device tokens, mints an APNs ES256 JWT (cached), builds channel-specific APNs payloads, fans out to APNs per token environment, prunes dead tokens. |
 | `feedback/` | The only path between the app and the support channel. Holds the destination's credentials in env secrets, caps the body at 4KB and rate-limits per IP. Deploy with `--no-verify-jwt`: sign-in failures are worth receiving and happen before a session exists. |
-| `revenuecat-webhook/` | Subscription state → `users.is_premium` / `premium_until`. Connects with the service-role key, which is what `006_premium.sql`'s guard trigger lets through. Shared secret in `REVENUECAT_AUTH_HEADER`. |
+| `revenuecat-webhook/` | Subscription state → `users.is_premium` / `premium_until`. The event only names whom to refresh; the state comes from `GET /v1/subscribers/{id}` (events arrive out of order, `TRANSFER` has no `app_user_id`, lifetime has no expiry). Connects with the service-role key, which is what `006_premium.sql`'s guard trigger lets through. Shared secret in `REVENUECAT_AUTH_HEADER`. |
 | `purge-storage/` | Deletes storage objects the database marked as garbage (orphan scan + purge queue). SQL cannot delete storage objects; this function is that half. Scheduled by pg_cron, supports `{"dry_run": true}`. |
 
 Deploying an edge function change is mandatory before testing from iOS — local edits
@@ -27,6 +27,7 @@ Set with `supabase secrets set NAME=value`; none of them live in the repo. `SUPA
 | `INTERNAL_FUNCTION_SECRET` | `send-push`, `purge-storage` | Shared with the pg_cron job that calls them, sent as `x-internal-secret` (`_shared/internal_secret.ts`). Any long random string; the cron block in `005_storage_purge.sql` carries the same value. |
 | `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_P8`, `APNS_TOPIC` | `send-push` | APNs auth key (`.p8` base64-encoded), team id, bundle id |
 | `REVENUECAT_AUTH_HEADER` | `revenuecat-webhook` | The Authorization value configured on the RevenueCat webhook |
+| `REVENUECAT_SECRET_KEY` | `revenuecat-webhook` | RevenueCat secret API key (v1) for the subscriber read. Without it the event's own expiry decides, which is wrong for out-of-order events and transfers. The entitlement id (`premium`) is a constant in the function and must match `IAPHelper`. |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHANNEL_ID` | `feedback` | Support channel destination |
 
 **Scheduled functions check `x-internal-secret`, not just the JWT.** The anon key ships inside the
