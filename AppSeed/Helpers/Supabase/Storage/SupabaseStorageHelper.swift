@@ -100,6 +100,13 @@ struct SupabaseStorageHelper {
             case .profileImages: image.carriesAlpha ? .png : .jpeg
             }
         }
+
+        // A fixed name is overwritten in place: an upload that lands after the deadline is the live file.
+        var removesLateUpload: Bool {
+            switch self {
+            case .profileImages: false
+            }
+        }
     }
 
     // MARK: - Signed URL Resolution
@@ -191,6 +198,12 @@ struct SupabaseStorageHelper {
         return stamped
     }
 
+    // Same key resolveImageURL hands Kingfisher, so a spent image leaves memory and disk.
+    static func removeCachedImage(_ stored: String) {
+        let key = signedStoragePath(from: stored).map { path in contentVersion(from: stored).map { "\(path)#\($0)" } ?? path } ?? stored
+        KingfisherManager.shared.cache.removeImage(forKey: key)
+    }
+
     private static func seedImageCache(data: Data, filePath: String, stamped: String) {
         guard let image = UIImage(data: data), let version = contentVersion(from: stamped) else { return }
         KingfisherManager.shared.cache.store(image, original: data, forKey: "\(filePath)#\(version)")
@@ -237,6 +250,7 @@ struct SupabaseStorageHelper {
         compression: CGFloat = 0.7,
         completion: @escaping AnyClosure<String?>
     ) {
+        let completion = withDeadline(removingLateFile: path.removesLateUpload, completion)
         let format = path.imageFormat(for: image)
 
         // Resize + encode off the main thread — 4K+ source blocks for 1-2s otherwise.
@@ -271,6 +285,7 @@ struct SupabaseStorageHelper {
         completion: @escaping AnyClosure<String?>
     ) {
         let filePath = "\(path.rawValue)/\(fileName)"
+        let completion = withDeadline(removingLateFile: path.removesLateUpload, completion)
 
         Task {
             let stamped = await performUpload(data: data, filePath: filePath, contentType: contentType)
@@ -282,6 +297,27 @@ struct SupabaseStorageHelper {
     }
 
     // MARK: - Private — Upload
+    // A stalled network holds each request until its own 60 s timeout and the retries add to it,
+    // while the caller shows a spinner. Past this the caller hears nil and a file that lands later is
+    // removed — except on a fixed name (the avatar), where that would delete the live one.
+    private static let uploadDeadline: TimeInterval = 60
+
+    private static func withDeadline(removingLateFile: Bool, _ completion: @escaping AnyClosure<String?>) -> AnyClosure<String?> {
+        var finished = false
+        let finish: AnyClosure<String?> = { url in
+            guard !finished else {
+                if removingLateFile, let path = url.flatMap(relativePath(fromSignedURL:)) {
+                    deleteFiles(relativePaths: [path])
+                }
+                return
+            }
+            finished = true
+            completion(url)
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + uploadDeadline) { finish(nil) }
+        return finish
+    }
+
     // Both upload entry points land here so the retry exists once. Returns the stamped signed URL,
     // or nil once the retries are spent. The caller seeds the cache and calls back in one main-thread
     // hop, so nothing can read the row between the two.

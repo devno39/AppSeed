@@ -16,7 +16,7 @@ Helpers/
 │   │   ├── SupabaseAppleSignInError.swift
 │   │   └── NonceGenerator.swift
 │   ├── Database/                    # SupabaseDatabaseHelper, SupabaseAppConfigHelper (min-version gate), SupabaseDatabaseErrorMapper
-│   └── Storage/                     # SupabaseStorageHelper (avatars bucket, per-image PNG/JPEG, upload retry)
+│   └── Storage/                     # SupabaseStorageHelper (avatars bucket, per-image PNG/JPEG, upload retry + deadline)
 ├── Firebase/                # Shelf — kept, wire only if needed
 │   ├── Firestore/                   # FirestoreHelper
 │   └── RemoteConfig/                # RemoteConfigHelper, RemoteConfigCacher, RemoteConfigKeys
@@ -130,6 +130,12 @@ inside it, and `UIImageView.setImage(with:)` depends on both:
   SDK, so `isTransient` walks the `NSUnderlyingErrorKey` chain rather than casting; both
   upload entry points funnel through one retrying `performUpload`. Without it a large
   upload fails on a perfectly working network.
+- **A stalled network is not an answer either.** Each request waits out its own 60 s timeout
+  and the retries add to that, behind a spinner. Both entry points answer nil after 60 s
+  (`uploadDeadline`); a file that lands later is removed, unless the path is a fixed name
+  (`StoragePath.removesLateUpload` false — the avatar), where it is the live file.
+- `removeCachedImage(_:)` drops a stored URL's Kingfisher entry under the same key the reads
+  use; Profile calls it for the avatar a new upload replaces.
 
 `deleteFiles(relativePaths:)` is the other delete shape — files that carry their own name
 rather than one file per owner. `relativePath(fromSignedURL:)` recovers the bucket-relative
@@ -162,6 +168,13 @@ drops every pending notification whose identifier starts with `prefix` and rebui
 the set from the given `[LocalReminder]` — so a change anywhere in the model list
 needs no per-item bookkeeping between launches. `ReminderRepeatRule` covers
 none/daily/weekly/monthly/yearly, and `minutesIntoDay` sets the fire time.
+
+**A repeating trigger on the 29th–31st (monthly) or Feb 29 (yearly) silently skips every
+month or year without that day.** Those reminders go out instead as the next
+`oneShotCount` (4) dates, one-shot, landing on the month's last day when the day is missing
+(31st → Feb 28, Feb 29 → Feb 28) — `ReminderRepeatRule.nextOccurrence`. One-shots run out, so
+call `sync` on every foreground, not only when the model changes; and iOS keeps 64 pending
+requests per app, which is why there are only four. Any other day keeps one repeating trigger.
 
 ## Share extension handoff
 
@@ -245,7 +258,8 @@ The rules split in two on purpose:
 - **Each prompt owns "am I due?"** — `PermissionPromptManager`, `WhatsNewManager`,
   `PaywallPromptManager`, `ReviewPromptManager`. The two scheduled ones count in
   *sessions* (`review_session_count`, bumped once per launch), not days: `[0, 3, 6]` for
-  permissions, `[3, 5, 8]` for the paywall.
+  permissions, `[3, 5, 8]` for the paywall. The review ask counts *opens* after its
+  milestone instead (every foreground; 2, then 5 more for a sheet closed unanswered).
 
 Scenes register how to present, they do not decide when — `HomeViewController.registerLaunchPrompts()`
 is the seed's example. A scene that lands somewhere other than the first tab registers there
@@ -317,6 +331,11 @@ does not stretch across a wide screen. Text wraps to any length.
   without spending the quota on toasts nobody read. `ToastHelper.dismiss()` is the programmatic
   path and stays silent.
 - `LanguageManager` / `LanguageHelper` — in-app language switch (`.languageDidChange`).
+  **`AppleLanguages` is the only stored choice.** iOS Settings' per-app language writes it,
+  and so does an in-app pick (`setAppLanguage(_:)`, nowhere else); `selectedLanguage` reads it
+  back, matched to a supported code. Writing a separately stored language into it on every
+  launch froze the first language — the device's later changes never reached a user who never
+  picked — and overrode the Settings choice, and a stored in-app pick kept overriding it after.
 
 ## Notes
 

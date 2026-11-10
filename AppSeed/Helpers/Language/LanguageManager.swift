@@ -44,8 +44,7 @@ final class LanguageManager {
     func setLanguage(_ language: AppLanguage) {
         guard language != currentLanguage else { return }
 
-        LanguageHelper.selectedLanguage = language.rawValue
-        LanguageHelper.setAppLanguage()
+        LanguageHelper.setAppLanguage(language.rawValue)
         AppGroupStorage.selectedLanguage = language.rawValue
 
         if let path = Bundle.main.path(forResource: language.rawValue, ofType: "lproj"),

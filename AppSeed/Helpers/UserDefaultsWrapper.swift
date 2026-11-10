@@ -79,8 +79,6 @@ extension UserDefaults {
 
 // MARK: - Keys
 enum UserDefaultsKeys: String {
-    // language
-    case selectedLanguage
     // tutorials
     case tutorials_seen
     // setup
@@ -94,6 +92,8 @@ enum UserDefaultsKeys: String {
     case review_session_count
     case review_milestone_session_index
     case review_shown_count
+    case review_opens
+    case review_skipped
     // permission prompt
     case permission_sheet_shown_count
     case permission_sheet_last_session
@@ -134,6 +134,12 @@ struct UserDefaultsWrapper {
 
     @UserDefault(.review_shown_count, defaultValue: 0)
     static var review_shown_count: Int
+
+    @UserDefault(.review_opens, defaultValue: 0)
+    static var review_opens: Int
+
+    @UserDefault(.review_skipped, defaultValue: false)
+    static var review_skipped: Bool
 
     @UserDefault(.permission_sheet_shown_count, defaultValue: 0)
     static var permission_sheet_shown_count: Int

@@ -118,6 +118,9 @@ final class ProfileViewModel: BaseViewModel, ProfileViewModelProtocol {
         let finalAvatarURL = avatarURL ?? currentUser?.avatarURL
         if let avatarURL {
             data["avatar_url"] = avatarURL
+            if let previous = currentUser?.avatarURL {
+                SupabaseStorageHelper.removeCachedImage(previous)
+            }
         }
 
         userService.updateProfile(userId: userId, fields: data, completion: nil)

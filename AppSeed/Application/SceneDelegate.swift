@@ -52,6 +52,11 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         DeepLinkRouter.shared.handle(url: url)
     }
 
+    // Not didBecomeActive: that also fires after Control Center or a system alert.
+    func sceneWillEnterForeground(_ scene: UIScene) {
+        ReviewPromptManager.recordOpen()
+    }
+
     func sceneDidBecomeActive(_ scene: UIScene) {
         // Visible pushes carry badge:1 — clear on every activation.
         UNUserNotificationCenter.current().setBadgeCount(0)

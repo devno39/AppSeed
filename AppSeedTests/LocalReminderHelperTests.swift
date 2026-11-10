@@ -93,4 +93,84 @@ final class LocalReminderHelperTests: XCTestCase {
         XCTAssertEqual(trigger.dateComponents.day, 12)
         XCTAssertNil(trigger.dateComponents.year)
     }
+
+    // MARK: - Month End
+    private var istanbul: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Europe/Istanbul")!
+        return calendar
+    }
+
+    private func date(_ year: Int, _ month: Int, _ day: Int, _ hour: Int, in calendar: Calendar) -> Date {
+        calendar.date(from: DateComponents(year: year, month: month, day: day, hour: hour))!
+    }
+
+    func testOnlyDaysAMonthCanLackAreMissing() {
+        let cal = istanbul
+        XCTAssertTrue(LocalReminderHelper.mayBeMissing(reminder(date: date(2025, 1, 31, 0, in: cal), rule: .monthly), calendar: cal))
+        XCTAssertFalse(LocalReminderHelper.mayBeMissing(reminder(date: date(2025, 1, 28, 0, in: cal), rule: .monthly), calendar: cal))
+        XCTAssertTrue(LocalReminderHelper.mayBeMissing(reminder(date: date(2024, 2, 29, 0, in: cal), rule: .yearly), calendar: cal))
+        XCTAssertFalse(LocalReminderHelper.mayBeMissing(reminder(date: date(2024, 3, 31, 0, in: cal), rule: .yearly), calendar: cal))
+    }
+
+    func testMonthlyOn31stFiresOnTheLastDayOfAShortMonth() {
+        let cal = istanbul
+        let model = reminder(date: date(2025, 1, 31, 0, in: cal), rule: .monthly, minutesIntoDay: 20 * 60)
+
+        let fire = LocalReminderHelper.nextFireDate(for: model, now: date(2027, 2, 10, 9, in: cal), calendar: cal)
+
+        XCTAssertEqual(fire, date(2027, 2, 28, 20, in: cal))
+    }
+
+    func testAPassedReminderTimeMovesToTheNextOccurrence() {
+        let cal = istanbul
+        let model = reminder(date: date(2025, 1, 31, 0, in: cal), rule: .monthly, minutesIntoDay: 9 * 60)
+
+        let fire = LocalReminderHelper.nextFireDate(for: model, now: date(2027, 3, 31, 10, in: cal), calendar: cal)
+
+        XCTAssertEqual(fire, date(2027, 4, 30, 9, in: cal))
+    }
+
+    func testSeveralDatesAreQueuedAhead() {
+        let cal = istanbul
+        let model = reminder(date: date(2025, 1, 31, 0, in: cal), rule: .monthly, minutesIntoDay: 9 * 60)
+
+        let dates = LocalReminderHelper.nextFireDates(for: model, now: date(2027, 1, 10, 0, in: cal), calendar: cal, count: 4)
+
+        XCTAssertEqual(dates, [
+            date(2027, 1, 31, 9, in: cal),
+            date(2027, 2, 28, 9, in: cal),
+            date(2027, 3, 31, 9, in: cal),
+            date(2027, 4, 30, 9, in: cal)
+        ])
+    }
+
+    func testLeapDayFiresOnFebruary28thInOtherYears() {
+        let cal = istanbul
+        let model = reminder(date: date(2024, 2, 29, 0, in: cal), rule: .yearly, minutesIntoDay: 9 * 60)
+
+        let fire = LocalReminderHelper.nextFireDate(for: model, now: date(2027, 1, 10, 0, in: cal), calendar: cal)
+
+        XCTAssertEqual(fire, date(2027, 2, 28, 9, in: cal))
+    }
+
+    func testAFutureStartIsNotFiredEarly() {
+        let cal = istanbul
+        let model = reminder(date: date(2027, 5, 31, 0, in: cal), rule: .monthly, minutesIntoDay: 9 * 60)
+
+        let fire = LocalReminderHelper.nextFireDate(for: model, now: date(2027, 1, 10, 0, in: cal), calendar: cal)
+
+        XCTAssertEqual(fire, date(2027, 5, 31, 9, in: cal))
+    }
+
+    func testMonthEndDaysGoOutAsOneShotsAndOtherDaysRepeat() {
+        let cal = istanbul
+        let monthEnd = LocalReminderHelper.triggers(for: reminder(date: date(2025, 1, 31, 0, in: cal), rule: .monthly), calendar: cal)
+        let midMonth = LocalReminderHelper.triggers(for: reminder(date: date(2025, 1, 12, 0, in: cal), rule: .monthly), calendar: cal)
+
+        XCTAssertEqual(monthEnd.count, LocalReminderHelper.oneShotCount)
+        XCTAssertTrue(monthEnd.allSatisfy { !$0.repeats })
+        XCTAssertEqual(midMonth.count, 1)
+        XCTAssertTrue(midMonth[0].repeats)
+    }
 }

@@ -43,7 +43,7 @@ TabBar
 | `QRScanner/` | Camera QR reader, returns the raw string | Ready to use — no call site yet |
 | `PhotoViewer/` | Full-screen zoomable photo pager | Ready to use — no call site yet |
 | `CameraCapture/` | Square photo capture + confirm/retake preview | Ready to use — no call site yet |
-| `ReviewPrompt/` | "Enjoying the app?" sheet before `SKStoreReviewController` | Home, when `ReviewPromptManager.shouldShow()` |
+| `ReviewPrompt/` | "Enjoying the app?" sheet before `AppStore.requestReview` | Home, when `ReviewPromptManager.shouldShow()` |
 
 ## Main tabs (order = tab order)
 
@@ -122,11 +122,13 @@ the dismissal, settle rather than mark shown).
 Five prompts in order: permissions → What's New → onboarding paywall → review → scheduled
 paywall. A scene that lands somewhere other than the first tab registers there instead.
 
-`ReviewPromptManager` counts sessions (`incrementSession()` in `AppDelegate`) and waits
-for a milestone the app defines — the seed records it when the Setup flow completes.
-Two sessions later the sheet is offered once; "yes" goes to `SKStoreReviewController`,
-"not now" opens the feedback sheet instead. Sign-out clears the milestone but never the
-shown flag, so nobody is asked twice.
+`ReviewPromptManager` waits for a milestone the app defines — the seed records it when the
+Setup flow completes — then counts *opens* (`recordOpen()` on every
+`sceneWillEnterForeground`, because iOS keeps the app alive and cold launches can be weeks
+apart). Two opens later the sheet is offered; "yes" goes to `AppStore.requestReview`, "not
+now" opens the feedback sheet instead. A sheet closed without an answer earns one more ask
+five opens later; an answer or a second close ends it. Sign-out clears the milestone but
+never the shown count.
 
 ## Deep links (`appseed://<host>`)
 

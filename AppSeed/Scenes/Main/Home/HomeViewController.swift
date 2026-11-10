@@ -148,10 +148,12 @@ final class HomeViewController: BaseViewController<HomeViewModel, HomeRouter> {
         AnalyticsHelper.reviewPrompt(.shown)
         router?.presentReviewPromptSheet(
             onYes: {
+                ReviewPromptManager.markAnswered()
                 AnalyticsHelper.reviewPrompt(.yes)
                 ReviewPromptManager.requestAppleReview()
             },
             onLater: { [weak self] in
+                ReviewPromptManager.markAnswered()
                 AnalyticsHelper.reviewPrompt(.later)
                 self?.router?.presentFeedbackSheet()
             },

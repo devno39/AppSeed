@@ -45,26 +45,28 @@ enum AppLanguage: String, CaseIterable {
 
 final class LanguageHelper {
 
-    @UserDefault(.selectedLanguage, defaultValue: defaultLanguage)
-    static var selectedLanguage: String
-
-    private static var defaultLanguage: String {
-        let deviceLanguage = Locale.preferredLanguages.first ?? "en"
-        let supported = AppLanguage.allCases.map(\.rawValue)
-        return supported.first { deviceLanguage.starts(with: $0) } ?? "en"
+    // AppleLanguages is the only source: iOS Settings' per-app language writes it, and so does an
+    // in-app pick. A second stored choice, written back on every launch, froze the first language
+    // and overrode whatever the user later picked in Settings.
+    static var selectedLanguage: String {
+        let preferred = UserDefaults.standard.stringArray(forKey: "AppleLanguages")?.first
+            ?? Locale.preferredLanguages.first ?? "en"
+        return supportedCode(for: preferred)
     }
 
-    static func setAppLanguage() {
-        let storedLanguage = selectedLanguage
-        UserDefaults.standard.set([storedLanguage], forKey: "AppleLanguages")
-        UserDefaults.standard.synchronize()
+    static func supportedCode(for preferred: String) -> String {
+        AppLanguage.allCases.map(\.rawValue).first { preferred.hasPrefix($0) } ?? "en"
+    }
+
+    // Only on an in-app pick.
+    static func setAppLanguage(_ code: String) {
+        UserDefaults.standard.set([code], forKey: "AppleLanguages")
     }
 
     static func changeLanguage(to language: String) {
         guard language != selectedLanguage else { return }
 
-        selectedLanguage = language
-        setAppLanguage()
+        setAppLanguage(language)
         restartApp()
     }
 
