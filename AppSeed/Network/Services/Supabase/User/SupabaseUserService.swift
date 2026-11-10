@@ -73,7 +73,9 @@ final class SupabaseUserService: UserServiceProtocol {
     }
 
     // MARK: - Write
-    func upsertOnLogin(userId: String, data: [String: Any], completion: AnyClosure<Error?>?) {
+    // Apple shares the name only on the first sign-in, and it is only a new account's: an insert that
+    // skips existing rows carries it, so a name the user picked later is never overwritten.
+    func upsertOnLogin(userId: String, data: [String: Any], newAccountName: String?, completion: AnyClosure<Error?>?) {
         var jsonData: [String: AnyJSON] = [:]
         for (key, value) in data {
             if let string = value as? String {
@@ -84,7 +86,15 @@ final class SupabaseUserService: UserServiceProtocol {
         }
         jsonData["user_id"] = .string(userId)
 
-        SupabaseDatabaseHelper.upsert(.users, data: jsonData, completion: completion)
+        var newAccount = jsonData
+        newAccount["display_name"] = newAccountName.map { .string($0) }
+        SupabaseDatabaseHelper.upsert(.users, data: newAccount, ignoreDuplicates: true) { error in
+            guard error == nil else {
+                completion?(error)
+                return
+            }
+            SupabaseDatabaseHelper.upsert(.users, data: jsonData, completion: completion)
+        }
     }
 
     func updateProfile(userId: String, fields: [String: Any?], completion: AnyClosure<Error?>?) {

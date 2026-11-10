@@ -80,6 +80,28 @@ which needs Apple's own user identifier, stored in the Keychain at sign-in
 (`KeychainKeys.appleUserId`). Either path signs out and posts `.sessionRevoked`;
 `SceneDelegate` routes back to Login.
 
+**A sign-out somewhere else** (refresh token revoked, user deleted from the dashboard,
+session expired) reaches the app only as the SDK's `.signedOut` auth event — possibly at
+launch. `observeAuthState()` (AppDelegate, from launch on) turns it into a full wipe and
+`.sessionDidEndRemotely`; `SceneDelegate` routes to Login unless Splash or Login is already
+on screen. This device's own sign-out emits the same event, so `isEndingSessionLocally`
+tells them apart: `signOut()` sets it (and clears it if the server call fails), Profile's
+delete sets it around `deleteAccount`, `startListening()` clears it. A new path that ends
+the session locally must set it too, or it is routed twice.
+
+### Last seen and reconnects
+
+- `updateLastSeen()` writes at most once per 5 minutes, and only in the foreground — a silent
+  push's background launch is not an open. It writes with `reportsError: false`: nobody is
+  looking at an alert for it.
+- `reconcileAfterReconnect()` (the realtime status loop in AppDelegate) refreshes the user at
+  most once a minute — every network change drops and rejoins the socket — and posts
+  `.realtimeDidReconnect`. Realtime does not replay what changed while the socket was down,
+  so a screen with a listener refetches on it (`ItemsViewController`).
+- Sign in with Apple shares the name only on the first sign-in. `upsertOnLogin(newAccountName:)`
+  writes it with an insert that skips existing rows, then upserts the rest — Apple's name never
+  overwrites one the user picked. `PersonNameComponentsFormatter` keeps the locale's name order.
+
 ## Supabase
 
 `SupabaseManager` exposes the configured `SupabaseClient` (auth + database + storage +

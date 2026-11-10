@@ -80,11 +80,7 @@ final class LoginViewModel: BaseViewModel, LoginViewModelProtocol {
             data["email"] = email
         }
 
-        if let appleFullName, !appleFullName.isEmpty {
-            data["display_name"] = appleFullName
-        }
-
-        userService.upsertOnLogin(userId: userId, data: data) { [weak self] error in
+        userService.upsertOnLogin(userId: userId, data: data, newAccountName: appleFullName) { [weak self] error in
             guard error == nil else { return }
             self?.loginSuccessClosure?(userId)
         }

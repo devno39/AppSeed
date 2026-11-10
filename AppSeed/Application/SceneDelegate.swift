@@ -24,10 +24,24 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
             name: .sessionRevoked,
             object: nil
         )
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(handleSessionDidEndRemotely),
+            name: .sessionDidEndRemotely,
+            object: nil
+        )
     }
 
     // MARK: - Session
     @objc private func handleSessionRevoked() {
+        Self.setToWindow(LoginBuilder().build())
+    }
+
+    // Can fire at launch, while Splash still decides where to go — Splash and Login route themselves.
+    @objc private func handleSessionDidEndRemotely() {
+        let root = window?.rootViewController
+        let first = (root as? UINavigationController)?.viewControllers.first ?? root
+        guard !(first is SplashViewController), !(first is LoginViewController) else { return }
         Self.setToWindow(LoginBuilder().build())
     }
 

@@ -58,10 +58,11 @@ extension SupabaseAppleAuthorizationDelegate: ASAuthorizationControllerDelegate 
 
         KeychainHelper.shared.save(key: .appleUserId, value: appleIDCredential.user)
 
-        let givenName = appleIDCredential.fullName?.givenName?.trimmingCharacters(in: .whitespaces) ?? ""
-        let familyName = appleIDCredential.fullName?.familyName?.trimmingCharacters(in: .whitespaces) ?? ""
-        let composed = [givenName, familyName].filter { !$0.isEmpty }.joined(separator: " ")
-        let fullName = composed.isEmpty ? nil : composed
+        // The formatter keeps the name order of the user's locale (family name first in Japanese).
+        let fullName = appleIDCredential.fullName
+            .map { PersonNameComponentsFormatter.localizedString(from: $0, style: .default) }?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .nilIfEmpty
 
         Task {
             do {

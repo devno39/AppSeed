@@ -58,6 +58,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         _ = SupabaseManager.shared
         configureDatabaseErrorHandling()
         monitorRealtimeStatus()
+        UserSessionManager.shared.observeAuthState()
     }
 
     private func monitorRealtimeStatus() {

@@ -5,7 +5,7 @@
 //  Created by Claude on 17.03.2026.
 //
 
-import Foundation
+import UIKit
 import AuthenticationServices
 import Supabase
 
@@ -13,6 +13,8 @@ import Supabase
 extension Notification.Name {
     static let userDidChange = Notification.Name("userDidChange")
     static let sessionRevoked = Notification.Name("sessionRevoked")
+    static let sessionDidEndRemotely = Notification.Name("sessionDidEndRemotely")
+    static let realtimeDidReconnect = Notification.Name("realtimeDidReconnect")
 }
 
 // MARK: - UserSessionManager
@@ -22,6 +24,9 @@ final class UserSessionManager {
     // Cached on first use — ISO8601DateFormatter init is one of the more
     // expensive Foundation allocations. Thread-safe for read-only string(from:).
     private static let iso8601Formatter = ISO8601DateFormatter()
+    // A write per activation buys nothing but database load.
+    private static let lastSeenWriteInterval: TimeInterval = 5 * 60
+    private static let reconcileInterval: TimeInterval = 60
 
     // MARK: - Properties
     private(set) var currentUser: User?
@@ -31,6 +36,11 @@ final class UserSessionManager {
     // complete AFTER stopListening and resurrect the old session. Callbacks compare their captured
     // generation and bail if start/stop advanced it.
     private var sessionGeneration = 0
+    private var lastSeenWrittenAt: Date?
+    private var lastReconcileAt: Date?
+    private var authStateTask: Task<Void, Never>?
+    // Set by this device's own sign-out or delete, whose signedOut event is not a remote one.
+    var isEndingSessionLocally = false
     private let userService: UserServiceProtocol
 
     // MARK: - Init
@@ -47,6 +57,7 @@ final class UserSessionManager {
     // MARK: - Start / Stop
     func startListening() {
         guard let userId = userService.currentUserId else { return }
+        isEndingSessionLocally = false
         if userListener != nil {
             stopListening(wipeCache: false)
         }
@@ -77,6 +88,8 @@ final class UserSessionManager {
     // wipeCache=true on identity change (sign-out/delete); false on internal re-entry.
     func stopListening(wipeCache: Bool) {
         sessionGeneration += 1
+        lastSeenWrittenAt = nil
+        lastReconcileAt = nil
         if wipeCache {
             // Device tokens are already gone — signOut() drops them while auth.uid() still
             // resolves. A different Apple ID must re-enter setup, permissions and the
@@ -102,13 +115,40 @@ final class UserSessionManager {
     // Push tokens must go while auth.uid() still resolves, and the server call has to
     // succeed before anything local is wiped — a half-wiped signed-in state is worse.
     func signOut() async throws {
+        isEndingSessionLocally = true
         if let userId = currentUser?.userId {
             PushNotificationManager.shared.handleSignOut(userId: userId)
         }
-        try await userService.signOut()
+        do {
+            try await userService.signOut()
+        } catch {
+            isEndingSessionLocally = false
+            throw error
+        }
         stopListening(wipeCache: true)
         IAPHelper.shared.logOut()
         ReviewPromptManager.clearMilestoneTracking()
+    }
+
+    // MARK: - Remote Sign-Out
+    // A sign-out elsewhere (refresh token revoked, user deleted) arrives only as the SDK's signedOut,
+    // possibly at launch — so it is observed from launch on.
+    func observeAuthState() {
+        guard authStateTask == nil else { return }
+        authStateTask = Task {
+            for await (event, _) in SupabaseManager.shared.client.auth.authStateChanges where event == .signedOut {
+                await MainActor.run { UserSessionManager.shared.handleRemoteSignOut() }
+            }
+        }
+    }
+
+    private func handleRemoteSignOut() {
+        guard !isEndingSessionLocally else { return }
+        log(.warning, .supabase, "Session ended remotely — back to login")
+        stopListening(wipeCache: true)
+        IAPHelper.shared.logOut()
+        ReviewPromptManager.clearMilestoneTracking()
+        NotificationCenter.default.post(name: .sessionDidEndRemotely, object: nil)
     }
 
     // MARK: - Apple Credential
@@ -157,19 +197,27 @@ final class UserSessionManager {
             startListening()
             return
         }
+        // Every network change drops and rejoins the socket; one catch-up a minute is enough.
+        if let lastReconcileAt, Date().timeIntervalSince(lastReconcileAt) < Self.reconcileInterval { return }
+        lastReconcileAt = Date()
         refreshUser()
+        // Realtime does not replay what changed while the socket was down; screens refetch.
+        NotificationCenter.default.post(name: .realtimeDidReconnect, object: nil)
     }
 
     // MARK: - Last Seen
+    // Foreground only: a background launch (silent push) is not the user opening the app.
     func updateLastSeen() {
-        guard let userId = currentUser?.userId else { return }
+        guard let userId = currentUser?.userId, UIApplication.shared.applicationState != .background else { return }
         let now = Date()
+        if let lastSeenWrittenAt, now.timeIntervalSince(lastSeenWrittenAt) < Self.lastSeenWriteInterval { return }
+        lastSeenWrittenAt = now
         currentUser?.lastSeenAt = now
         NotificationCenter.default.post(name: .userDidChange, object: nil)
 
         let fields: [String: AnyJSON] = [
             "last_seen_at": .string(Self.iso8601Formatter.string(from: now))
         ]
-        SupabaseDatabaseHelper.update(.users, id: userId, idColumn: "user_id", fields: fields)
+        SupabaseDatabaseHelper.update(.users, id: userId, idColumn: "user_id", fields: fields, reportsError: false)
     }
 }

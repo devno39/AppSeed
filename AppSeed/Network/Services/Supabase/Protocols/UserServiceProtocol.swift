@@ -18,7 +18,7 @@ protocol UserServiceProtocol {
     func listenUser(id: String, completion: @escaping AnyClosure<User?>) -> ListenerHandle
 
     // MARK: - Write
-    func upsertOnLogin(userId: String, data: [String: Any], completion: AnyClosure<Error?>?)
+    func upsertOnLogin(userId: String, data: [String: Any], newAccountName: String?, completion: AnyClosure<Error?>?)
     func updateProfile(userId: String, fields: [String: Any?], completion: AnyClosure<Error?>?)
 
     // MARK: - Delete

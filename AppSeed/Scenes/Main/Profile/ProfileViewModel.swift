@@ -160,9 +160,11 @@ final class ProfileViewModel: BaseViewModel, ProfileViewModelProtocol {
     // MARK: - Delete Account
     func deleteAccount() {
         guard let userId = userService.currentUserId else { return }
+        UserSessionManager.shared.isEndingSessionLocally = true
         userService.deleteAccount(userId: userId) { [weak self] error in
             guard let self else { return }
             if let error {
+                UserSessionManager.shared.isEndingSessionLocally = false
                 log(.error, .supabase, "Delete account failed: \(error.localizedDescription)")
                 AlertHelper.showAlert(
                     title: ProfileLocalizable.delete_account_failed_title,
