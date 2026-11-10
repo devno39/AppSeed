@@ -51,7 +51,7 @@ final class LoginViewModel: BaseViewModel, LoginViewModelProtocol {
                 let mapped = SupabaseAppleSignInError.map(error)
                 if case .cancelled = mapped {
                     ToastHelper.show(
-                        icon: Symbols.info_circle.symbolName,
+                        icon: .info_circle,
                         title: LoginLocalizable.apple_signin_error_cancelled
                     )
                     return

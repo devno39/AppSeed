@@ -30,7 +30,7 @@ Helpers/
 ├── Push/                   # PushNotificationManager (APNs token registration)
 ├── IAP/                    # IAPHelper (RevenueCat), UserPlan, StoreKitConfig.storekit
 ├── Language/              # LanguageHelper + LanguageManager
-├── Toast/                # ToastHelper + ToastView (global, palette-aware)
+├── Toast/                # ToastHelper + ToastView (global, accent surface, palette-aware)
 ├── UserSessionManager.swift    # Supabase user listener, sign-out, Apple credential state
 ├── PaletteManager.swift        # accent selection + .paletteDidChange
 ├── ThemeManager.swift          # light/dark + .themeDidChange
@@ -38,7 +38,7 @@ Helpers/
 ├── LaunchPromptManager.swift   # the launch-prompt queue — one owner for everything that wants the screen
 ├── PermissionPromptManager.swift  # when the permission sheet is due
 ├── PaywallPromptManager.swift     # when the scheduled paywall is due
-├── WhatsNewManager.swift          # per-version release notes gate
+├── WhatsNewManager.swift          # per-minor-version release notes gate
 ├── ReviewPromptManager.swift   # App Store review-prompt eligibility
 ├── DeepLinkRouter.swift        # scheme guard + host allowlist + cold-launch drain
 ├── PushNotificationManager  (under Push/)
@@ -215,7 +215,10 @@ case, so leaving `.location` in an app that never wants location means the sheet
 satisfied — it shows its full three rounds before settling.
 
 `WhatsNewManager.items` is rewritten every release alongside the version bump; the strings
-live in `Localizable` (`whats_new_*`). A first install stamps the current version through
+live in `Localizable` (`whats_new_*`), each one a `BottomSheetAction(style: .info)` row (emoji or
+symbol tile, wrapping text, no tap). The gate compares **minor** versions (`minorVersion`), so a
+patch release (1.2.0 → 1.2.1) does not repeat the 1.2 list — a patch with real news needs a minor
+bump or its own check. A first install stamps the current version through
 `markCurrentVersionSeenIfNeeded()` — called from the setup flow and from the TabBar's
 already-set-up path — so the sheet waits for a real update instead of greeting a user who
 has seen nothing yet.
@@ -223,7 +226,20 @@ has seen nothing yet.
 ## Theming & language
 
 - `PaletteManager` (accent, `.paletteDidChange`), `ThemeManager` (light/dark, `.themeDidChange`).
-- Views outside the BaseViewController hierarchy (e.g. `ToastView` on the key window) self-observe both via `PaletteUpdatable`.
+- Views outside the BaseViewController hierarchy (e.g. `ToastView` on the key window) self-observe `.paletteDidChange` via `PaletteUpdatable`.
+
+## Toast
+
+`ToastHelper.show(icon:title:subtitle:…)` — global on the key window, or `show(on:)` /
+`BaseViewController.showToast` for a local one. The toast is an opaque `AccentSurfaceView` card
+(white text, an optional `Symbols` icon in a glass square), in the safe area, at most
+`maxContentWidth` wide and centred, so it reads the same over photos, maps and plain pages and
+does not stretch across a wide screen. Text wraps to any length.
+
+- `onUserDismiss` fires only when the user swipes the toast away — not when it times out or a
+  newer toast replaces it. Use it to count a hint as seen (a "show this tip N times" quota)
+  without spending the quota on toasts nobody read. `ToastHelper.dismiss()` is the programmatic
+  path and stays silent.
 - `LanguageManager` / `LanguageHelper` — in-app language switch (`.languageDidChange`).
 
 ## Notes

@@ -87,16 +87,30 @@ class BaseViewController<V: BaseViewModelProtocol, R: BaseRouterProtocol>: UIVie
     func keyboardWillHide() {}
 
     // MARK: - Toast
-    func showToast(icon: String? = nil, title: String, subtitle: String? = nil, autoDismiss: Bool = true, duration: TimeInterval = 3.0) {
-        ToastHelper.show(in: view, icon: icon, title: title, subtitle: subtitle, autoDismiss: autoDismiss, duration: duration)
+    func showToast(
+        icon: Symbols? = nil,
+        title: String,
+        subtitle: String? = nil,
+        autoDismiss: Bool = true,
+        duration: TimeInterval = 3.0,
+        onUserDismiss: EmptyClosure? = nil
+    ) {
+        ToastHelper.show(in: view, icon: icon, title: title, subtitle: subtitle, autoDismiss: autoDismiss, duration: duration, onUserDismiss: onUserDismiss)
     }
 
-    func showToastOverNavBar(icon: String? = nil, title: String, subtitle: String? = nil, autoDismiss: Bool = true, duration: TimeInterval = 3.0) {
+    func showToastOverNavBar(
+        icon: Symbols? = nil,
+        title: String,
+        subtitle: String? = nil,
+        autoDismiss: Bool = true,
+        duration: TimeInterval = 3.0,
+        onUserDismiss: EmptyClosure? = nil
+    ) {
         guard let navView = navigationController?.view else {
-            showToast(icon: icon, title: title, subtitle: subtitle, autoDismiss: autoDismiss, duration: duration)
+            showToast(icon: icon, title: title, subtitle: subtitle, autoDismiss: autoDismiss, duration: duration, onUserDismiss: onUserDismiss)
             return
         }
-        ToastHelper.show(in: navView, icon: icon, title: title, subtitle: subtitle, autoDismiss: autoDismiss, duration: duration)
+        ToastHelper.show(in: navView, icon: icon, title: title, subtitle: subtitle, autoDismiss: autoDismiss, duration: duration, onUserDismiss: onUserDismiss)
     }
 
     // MARK: - Keyboard

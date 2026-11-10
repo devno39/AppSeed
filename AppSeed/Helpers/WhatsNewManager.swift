@@ -7,27 +7,27 @@
 
 import UIKit
 
-struct WhatsNewItem {
-    let emoji: String
-    let text: String
-}
-
 enum WhatsNewManager {
 
     // MARK: - Content
     // Rewritten every release, alongside the version bump — the sheet is what the release notes
     // say, in the app's own voice.
-    static var items: [WhatsNewItem] {
+    static var items: [BottomSheetAction] {
         [
-            WhatsNewItem(emoji: "✨", text: Localizable.whats_new_1),
-            WhatsNewItem(emoji: "⚡️", text: Localizable.whats_new_2),
-            WhatsNewItem(emoji: "🐞", text: Localizable.whats_new_3)
+            BottomSheetAction(title: Localizable.whats_new_1, emoji: "✨", style: .info),
+            BottomSheetAction(title: Localizable.whats_new_2, emoji: "⚡️", style: .info),
+            BottomSheetAction(title: Localizable.whats_new_3, emoji: "🐞", style: .info)
         ]
     }
 
     // MARK: - Gate
+    // A patch release has no notes of its own: coming from 1.2.0, 1.2.1 would repeat the 1.2 list.
     static func shouldShow() -> Bool {
-        UserDefaultsWrapper.whats_new_seen_version != UIApplication.appVersion
+        minorVersion(UserDefaultsWrapper.whats_new_seen_version) != minorVersion(UIApplication.appVersion)
+    }
+
+    static func minorVersion(_ version: String) -> String {
+        version.split(separator: ".").prefix(2).joined(separator: ".")
     }
 
     static func markShown() {

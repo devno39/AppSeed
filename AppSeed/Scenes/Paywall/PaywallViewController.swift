@@ -214,7 +214,7 @@ final class PaywallViewController: BaseViewController<PaywallViewModel, PaywallR
     private func showPurchaseSuccess() {
         dismiss(animated: true) {
             ToastHelper.show(
-                icon: "checkmark.seal.fill",
+                icon: .checkmark_seal_fill,
                 title: PaywallLocalizable.success_title,
                 subtitle: PaywallLocalizable.success_subtitle
             )

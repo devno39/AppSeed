@@ -66,7 +66,7 @@ Every sheet is a full MVVM-R scene (never inline, except the generic action-shee
 | `Feedback` | BottomSheet scene | `Profile/Scenes/Feedback/` | Profile → send feedback |
 | `PermissionSheet` | BottomSheet scene | `Setup/Scenes/PermissionSheet/` | Profile → permissions row, and the launch queue |
 | `ReviewPromptSheet` | BottomSheet scene | `ReviewPrompt/` | Home, from the launch queue |
-| What's New | `BottomSheetBuilder` + `WhatsNewView` | — | Home, from the launch queue, after an update |
+| What's New | `BottomSheetBuilder` with `.info` rows | — | Home, from the launch queue, after an update |
 | Language picker | `BottomSheetBuilder` (inline action sheet) | — | Profile → language row |
 | Theme picker | `BottomSheetBuilder` (inline action sheet) | — | Profile → theme row |
 

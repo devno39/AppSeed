@@ -11,62 +11,61 @@ import SnapKit
 final class ToastView: UIView {
 
     // MARK: - UI
-    private lazy var backgroundView: UIView = {
-        let view = UIView()
-        view.backgroundColor = ColorBackground.backgroundPrimary.color
-        view.layer.cornerRadius = 16
-        view.clipsToBounds = true
-        return view
-    }()
+    // Opaque accent: a toast lands on photos, maps and plain pages alike and must read the same on each.
+    private lazy var accentView = AccentSurfaceView(cornerRadius: cornerRadius)
 
-    private lazy var stackView: UIStackView = {
-        let stack = UIStackView()
-        stack.axis = .horizontal
-        stack.spacing = 10
-        stack.alignment = .top
-        return stack
-    }()
+    private lazy var iconGlass = GlassView(cornerRadius: cornerRadius - inset, tint: GlassView.mediaTint)
 
-    private lazy var iconContainerView: UIView = {
-        let view = UIView()
-        view.backgroundColor = ColorBackground.backgroundTertiary.color
-        view.layer.cornerRadius = 20
-        return view
-    }()
-
-    private lazy var iconView: UIImageView = {
+    private lazy var symbolView: UIImageView = {
         let view = UIImageView()
-        view.contentMode = .scaleAspectFit
-        view.tintColor = Palette.palette1.color
+        view.contentMode = .center
+        view.tintColor = ColorText.onAccent.color
         return view
-    }()
-
-    private lazy var labelStack: UIStackView = {
-        let stack = UIStackView()
-        stack.axis = .vertical
-        stack.spacing = 2
-        return stack
     }()
 
     private lazy var titleLabel: BaseLabel = {
-        let label = BaseLabel(fontSize: 14, fontWeight: .semibold, textColor: ColorText.textPrimary.color)
+        let label = BaseLabel(fontSize: 14, fontWeight: .heavy, textColor: ColorText.onAccent.color)
         label.numberOfLines = 0
         return label
     }()
 
     private lazy var subtitleLabel: BaseLabel = {
-        let label = BaseLabel(fontSize: 12, fontWeight: .regular, textColor: ColorText.textSecondary.color)
+        let label = BaseLabel(fontSize: 12, fontWeight: .bold, textColor: ColorText.onAccent.color.withAlphaComponent(0.85))
         label.numberOfLines = 0
         return label
     }()
 
+    private lazy var labelStack: UIStackView = {
+        let stack = UIStackView(arrangedSubviews: [titleLabel, subtitleLabel])
+        stack.axis = .vertical
+        stack.spacing = 2
+        return stack
+    }()
+
+    private lazy var stackView: UIStackView = {
+        let stack = UIStackView(arrangedSubviews: [iconGlass, labelStack])
+        stack.axis = .horizontal
+        stack.spacing = 12
+        stack.alignment = .center
+        return stack
+    }()
+
+    // MARK: - Constants
+    private let cornerRadius: CGFloat = 22
+    private let iconSize: CGFloat = 40
+    private let inset: CGFloat = 11
+
     // MARK: - Init
-    init(icon: String?, title: String, subtitle: String?) {
+    init(icon: Symbols?, title: String, subtitle: String?) {
         super.init(frame: .zero)
+        layer.shadowColor = UIColor.black.cgColor
+        layer.shadowOpacity = 0.3
+        layer.shadowRadius = 12
+        layer.shadowOffset = .zero
         configure(icon: icon, title: title, subtitle: subtitle)
         draw()
         setupPanDismiss()
-        observeAppearanceChanges()
+        observePaletteChanges()
     }
 
     required init?(coder: NSCoder) {
@@ -85,33 +84,23 @@ final class ToastView: UIView {
 
     // MARK: - Appearance
     // Self-observes palette — global toasts attach to the key window, bypassing BaseViewController's traversal.
-    private func observeAppearanceChanges() {
-        [Notification.Name.paletteDidChange, .themeDidChange].forEach {
-            NotificationCenter.default.addObserver(
-                self,
-                selector: #selector(updatePaletteColors),
-                name: $0,
-                object: nil
-            )
-        }
+    private func observePaletteChanges() {
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(updatePaletteColors),
+            name: .paletteDidChange,
+            object: nil
+        )
     }
 
     // MARK: - Configure
-    private func configure(icon: String?, title: String, subtitle: String?) {
+    private func configure(icon: Symbols?, title: String, subtitle: String?) {
         titleLabel.text = title
-
-        if let icon {
-            let config = UIImage.SymbolConfiguration(pointSize: 20, weight: .medium)
-            iconView.image = UIImage(systemName: icon, withConfiguration: config)
-        } else {
-            iconView.isHidden = true
-        }
-
-        if let subtitle {
-            subtitleLabel.text = subtitle
-        } else {
-            subtitleLabel.isHidden = true
-        }
+        subtitleLabel.text = subtitle
+        subtitleLabel.isHidden = subtitle == nil
+        iconGlass.isHidden = icon == nil
+        let config = UIImage.SymbolConfiguration(pointSize: 17, weight: .bold)
+        symbolView.image = icon.flatMap { UIImage(systemName: $0.symbolName, withConfiguration: config) }
     }
 
     // MARK: - Gesture
@@ -130,7 +119,7 @@ final class ToastView: UIView {
         case .ended:
             let velocity = gesture.velocity(in: self)
             if translation.y < -30 || velocity.y < -500 {
-                ToastHelper.dismiss()
+                ToastHelper.dismissByUser()
             } else {
                 UIView.animate(withDuration: 0.2) {
                     self.transform = .identity
@@ -145,45 +134,29 @@ final class ToastView: UIView {
 // MARK: - PaletteUpdatable
 extension ToastView: PaletteUpdatable {
     @objc dynamic func updatePaletteColors() {
-        backgroundView.backgroundColor = ColorBackground.backgroundPrimary.color
-        iconContainerView.backgroundColor = ColorBackground.backgroundTertiary.color
-        iconView.tintColor = Palette.palette1.color
-        titleLabel.textColor = ColorText.textPrimary.color
-        subtitleLabel.textColor = ColorText.textSecondary.color
+        accentView.updatePaletteColors()
     }
 }
 
 // MARK: - Draw
 extension ToastView {
     private func draw() {
-        addSubview(backgroundView)
-        backgroundView.addSubview(stackView)
+        addSubview(accentView)
+        addSubview(stackView)
+        iconGlass.contentView.addSubview(symbolView)
 
-        if !iconView.isHidden {
-            iconContainerView.addSubview(iconView)
-            iconView.snp.makeConstraints {
-                $0.center.equalToSuperview()
-                $0.width.height.equalTo(20)
-            }
-            stackView.addArrangedSubview(iconContainerView)
-            iconContainerView.snp.makeConstraints {
-                $0.width.height.equalTo(40)
-            }
-        }
-
-        labelStack.addArrangedSubview(titleLabel)
-        if !subtitleLabel.isHidden {
-            labelStack.addArrangedSubview(subtitleLabel)
-        }
-        stackView.addArrangedSubview(labelStack)
-
-        backgroundView.snp.makeConstraints {
+        accentView.snp.makeConstraints {
             $0.edges.equalToSuperview()
         }
-
         stackView.snp.makeConstraints {
-            $0.top.bottom.equalToSuperview().inset(12)
-            $0.leading.trailing.equalToSuperview().inset(16)
+            $0.top.bottom.leading.equalToSuperview().inset(inset)
+            $0.trailing.equalToSuperview().inset(16)
+        }
+        iconGlass.snp.makeConstraints {
+            $0.size.equalTo(iconSize)
+        }
+        symbolView.snp.makeConstraints {
+            $0.center.equalTo(iconGlass)
         }
     }
 }

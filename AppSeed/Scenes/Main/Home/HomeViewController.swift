@@ -118,8 +118,8 @@ final class HomeViewController: BaseViewController<HomeViewModel, HomeRouter> {
         WhatsNewManager.markShown()
         router?.presentBottomSheet(
             title: Localizable.whats_new_title,
+            actions: WhatsNewManager.items,
             button: BottomSheetButton(title: Localizable.whats_new_button),
-            customView: WhatsNewView(items: WhatsNewManager.items),
             onDismiss: onDismiss
         )
     }

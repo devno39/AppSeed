@@ -34,7 +34,7 @@ final class FeedbackSheetViewController: FormBottomSheetViewController<FeedbackS
         viewModel?.onSendSuccess = { [weak self] in
             self?.dismiss(animated: true) {
                 ToastHelper.show(
-                    icon: "checkmark.seal.fill",
+                    icon: .checkmark_seal_fill,
                     title: ProfileLocalizable.feedback_success_title,
                     subtitle: ProfileLocalizable.feedback_success_message
                 )
