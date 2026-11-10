@@ -144,6 +144,52 @@ revoke all on function public.list_orphan_storage_objects(integer) from public, 
 grant execute on function public.list_orphan_storage_objects(integer) to service_role;
 
 -- =====================================================
+-- queue_replaced_profile_images — avatar_url changed: queue every profile image of
+-- this user the new URL does not point at.
+-- The avatar is upserted to profile_images/{user_id}.{ext}, but the extension follows
+-- the image (png with alpha, else jpeg), so a new picture can leave the old file
+-- behind. Removing the picture queues them all. The kept path leaves the queue, and
+-- claim_storage_purge protects a path that was written again after it was queued.
+-- avatar_url is a signed URL: …/object/sign/avatars/<path>?token=…
+-- =====================================================
+create or replace function public.queue_replaced_profile_images()
+returns trigger
+language plpgsql
+security definer
+set search_path = pg_catalog, public
+as $$
+declare
+    v_kept text := split_part(split_part(coalesce(NEW.avatar_url, ''), '/avatars/', 2), '?', 1);
+begin
+    perform public.enqueue_storage_paths(
+        array(
+            select o.name from storage.objects o
+            where o.bucket_id = 'avatars'
+              and o.name like 'profile_images/' || NEW.user_id::text || '.%'
+              and o.name <> v_kept
+        )
+    );
+
+    delete from public.storage_purge_queue where path = v_kept and purged_at is null;
+    return NEW;
+exception when others then
+    -- Cleanup must never fail the user's own profile write.
+    raise warning 'queue_replaced_profile_images: %', sqlerrm;
+    return NEW;
+end;
+$$;
+
+alter function public.queue_replaced_profile_images() owner to postgres;
+revoke all on function public.queue_replaced_profile_images() from public, anon, authenticated;
+
+drop trigger if exists users_after_avatar_url_purge on public.users;
+create trigger users_after_avatar_url_purge
+    after update of avatar_url on public.users
+    for each row
+    when (OLD.avatar_url is distinct from NEW.avatar_url)
+    execute function public.queue_replaced_profile_images();
+
+-- =====================================================
 -- delete_my_account — 001's body plus the enqueue step.
 -- Replaced here rather than edited in 001: the newest definition of a function is
 -- the source of truth, and 001 must stay runnable on its own.

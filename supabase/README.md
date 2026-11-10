@@ -131,6 +131,11 @@ png → jpg → png change). `purge-storage` therefore reads the queue only thro
 through `finish_storage_purge` (skips rows queued again mid-run). Never read or update
 `storage_purge_queue` directly from the function.
 
+A replaced avatar is the same trap from the other side: the path is `profile_images/{user_id}.{ext}`
+and the extension follows the image, so a new picture can leave the old file behind. The
+`users_after_avatar_url_purge` trigger (005) queues every profile image the new `avatar_url` does not
+point at.
+
 ## Realtime
 
 A table the app listens to must be in the `supabase_realtime` publication — without it
