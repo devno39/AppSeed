@@ -55,8 +55,10 @@ view.backgroundColor = ColorBackground.backgroundPrimary.color
 label.textColor = ColorText.textSecondary.color
 ```
 
-- Families: `ColorBackground` (primary / secondary / tertiary / border / shadowPrimary),
+- Families: `ColorBackground` (primary / surface / control / secondary / tertiary / border / shadowPrimary),
   `ColorText` (primary / secondary / onAccent), `ColorAction` (destructive).
+- `surface` is a card on the page; `control` is the quieter tone form cards and grouped rows sit
+  on (`FormSurfaceView(tone:)`).
 - `ColorText.onAccent` is fixed white with no colorset: content over the accent or a
   colourful background (the glass components), which does not flip with dark mode.
 - `.color` resolves `UIColor(named:) ?? UIColor(rgb: hex)` — the **colorset carries the

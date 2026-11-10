@@ -89,6 +89,7 @@ Building blocks for form sheets — all titled, pre-fill aware:
 | `FormImagePickerField` / `FormMultiImagePickerField` | PHPicker single/multi image |
 | `FormActionsField` | Horizontal in-form action row (`FormAction` struct) |
 | `KeyboardDoneAccessory` | Keyboard accessory bar with a Done button |
+| `FormSurfaceView` / `FormGlassView` | The card a form piece sits on (`tone: .surface` or `.control`, 20 pt continuous corners) and the clear, non-interactive glass for the pieces inside a control-tone card |
 
 ## Controllers & Transitions
 
@@ -97,13 +98,14 @@ Building blocks for form sheets — all titled, pre-fill aware:
 
 ## Base UI components (`UI/`)
 
-- **Button:** `BaseButton`, `FloatingActionButton` (FAB)
+- **Button:** `BaseButton`, `FloatingActionButton` (FAB). `BaseButton` styles: `.primary` / `.secondary` / `.tertiary` / `.circle`, plus `.accent` (capsule on an `AccentSurfaceView`, white title; disabled turns it into an outline rather than fading it) for the one primary action of a sheet, and `.outline` (capsule, hairline border) for the secondary one beside it.
 - **Label:** `BaseLabel` (font/weight/color at init), `CopyableLabel` (long-press copy)
 - **TextField:** `BaseTextField` (palette-colored cursor), `EmojiTextField` (emoji-only input), `PillSearchField`
 - **ImageView:** `BaseImageView`, `CircleImageView`, `CorneredImageView`, `CropImageView`
 - **TableView:** `BaseTableView`, `BaseTableViewCell`, `BaseSectionHeaderView`, `EmptyTVCell`, `LargeTitleSectionHeader`
 - **CollectionView:** `BaseCollectionView`, `BaseCollectionViewCell`, `ResizingFlowLayout` (asks the delegate for item sizes again when the collection resizes — a fold or a turn; see `docs/patterns/duo-layout.md`), `PhotoViewerCell`, `PagedCarouselView` + `CarouselPageCell` (paged carousel with page control; pages come from a provider closure and are cached, so page state survives scrolling)
 - **UIView:** `AvatarView` (placeholder + photo, tappable), `PalettePickerView` (horizontal accent picker), `ConfettiView`, `HudView` (LoadingHelper overlay: `GlassLoadingView` in an accent-tinted capsule over a half-transparent backdrop), `RingProgressView` (parametric progress ring), `TooltipBubbleView`, `ExpandableAddField`, `LockedOverlay` (premium gate), `ProBadgeView` (rotated PRO stamp; `filled: true` puts a plate behind it for full-bleed hosts, `onTap` makes it a paywall entry point), `PaperBackgroundView`, `FloatingWidgetView`, `StatusBubbleView` (pill + tail pointing at any anchor view), `WhatsNewView` (emoji-bulleted release notes; drops into a BottomSheet as its `customView`)
+- **Accent surface (UIView/):** `AccentSurfaceView(cornerRadius:)` — the palette's primary as a fill, deepening toward the bottom so `ColorText.onAccent` reads on the pale presets too; repaints through `PaletteUpdatable`. Every "white content on the accent" piece (accent button, sheet icon tiles, form row tiles, toast) sits on it.
 - **Glass (UIView/):** `GlassView` (clear Liquid Glass pane; content goes in `contentView`), `GlassCapsuleLabel` (text + optional symbol or emoji), `GlassActionButton` (48 pt symbol button), `GlassPageControl`, `GlassLockBadgeView` (18 pt lock), `GlassProgressSquare` (emoji tile with a progress edge drawn over the glass and a done check), `GlassLoadingView` (three breathing dots; `UIActivityIndicatorView`-shaped). **They are for white content over a colourful background** (photo, map, accent, gradient): on the plain light `backgroundPrimary` clear glass and white content both vanish — pass a tint (`GlassView.mediaTint` for light media, the accent for a HUD). White-on-colour text uses `ColorText.onAccent`.
 - `ReusableView` protocol — reuse by `static identifier` (file `ReuseableView.swift`)
 
