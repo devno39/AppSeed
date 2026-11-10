@@ -7,7 +7,8 @@
 //   3. Build a channel-specific APNs payload (silent content-available=1, visible
 //      alert + mutable-content, NEVER both — hard rule #1, hybrid payloads break
 //      the cold-launch banner tap).
-//   4. POST to api.{sandbox|push}.apple.com per token (parallel fan-out).
+//   4. POST to api.{sandbox|push}.apple.com per token — the host follows the token's
+//      device_tokens.environment (parallel fan-out).
 //   5. Handle status codes: 200 dispatched; 410 / 400 BadDeviceToken → delete the
 //      token; 403 → cached JWT cleared, retry once with a fresh mint; 429 / 5xx →
 //      retry with backoff.
@@ -39,10 +40,19 @@ const SUPABASE_SERVICE_ROLE_KEY = mustEnv("SUPABASE_SERVICE_ROLE_KEY");
 //   APNS_TOPIC   — the app bundle id (apns-topic header)
 const APNS_TOPIC = mustEnv("APNS_TOPIC");
 
-// TODO: production stores each token's environment (sandbox|production) on the
-// device_tokens row and selects the host per token. This skeleton defaults to
-// sandbox — switch to "api.push.apple.com" for production builds.
-const APNS_HOST = "api.sandbox.push.apple.com";
+// A token only works on the host of the environment it was issued for; the wrong one answers
+// 400 BadDeviceToken, which would delete a live token below.
+const APNS_HOSTS: Record<TokenEnvironment, string> = {
+    sandbox: "api.sandbox.push.apple.com",
+    production: "api.push.apple.com",
+};
+
+type TokenEnvironment = "sandbox" | "production";
+
+interface DeviceToken {
+    token: string;
+    environment: TokenEnvironment;
+}
 
 const admin: SupabaseClient = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
     auth: { persistSession: false },
@@ -108,11 +118,11 @@ async function processOutboxId(outboxId: number) {
     await bumpAttempt(outboxId, typed.attempts);
 
     const { data: tokens, error: tokErr } = await admin.from("device_tokens")
-        .select("token")
+        .select("token, environment")
         .eq("user_id", typed.recipient_user_id);
 
     if (tokErr) throw new Error(`device_tokens load failed: ${tokErr.message}`);
-    const tokenList = (tokens ?? []).map((t) => (t as { token: string }).token);
+    const tokenList = (tokens ?? []) as DeviceToken[];
 
     if (tokenList.length === 0) {
         await markDispatched(outboxId); // nothing to send is a terminal success
@@ -125,16 +135,16 @@ async function processOutboxId(outboxId: number) {
     const bodyText = JSON.stringify(payload);
 
     const settlements = await Promise.allSettled(
-        tokenList.map((token) => sendWith403Retry(token, typed.channel, bodyText)),
+        tokenList.map((device) => sendWith403Retry(device, typed.channel, bodyText)),
     );
 
     let sent = 0;
     let shouldRetry = false;
     const errors: string[] = [];
-    const deletions: Promise<unknown>[] = [];
+    const deletions: PromiseLike<unknown>[] = [];
 
     for (let i = 0; i < settlements.length; i++) {
-        const token = tokenList[i];
+        const token = tokenList[i].token;
         const s = settlements[i];
         if (s.status === "rejected") {
             shouldRetry = true;
@@ -199,15 +209,16 @@ function buildVisiblePayload(row: OutboxRow): Record<string, unknown> {
 // =====================================================
 interface ApnsStatus { code: number; reason?: string; }
 
-async function sendWith403Retry(token: string, channel: string, bodyText: string): Promise<ApnsStatus> {
-    let status = await sendApns(token, channel, bodyText);
-    if (status.code === 403) status = await sendApns(token, channel, bodyText); // cachedJwt cleared on 403
+async function sendWith403Retry(device: DeviceToken, channel: string, bodyText: string): Promise<ApnsStatus> {
+    let status = await sendApns(device, channel, bodyText);
+    if (status.code === 403) status = await sendApns(device, channel, bodyText); // cachedJwt cleared on 403
     return status;
 }
 
-async function sendApns(token: string, channel: string, bodyText: string): Promise<ApnsStatus> {
+async function sendApns(device: DeviceToken, channel: string, bodyText: string): Promise<ApnsStatus> {
     const jwt = await getOrMintJwt();
-    const response = await fetch(`https://${APNS_HOST}/3/device/${token}`, {
+    const host = APNS_HOSTS[device.environment] ?? APNS_HOSTS.production;
+    const response = await fetch(`https://${host}/3/device/${device.token}`, {
         method: "POST",
         headers: {
             authorization: `bearer ${jwt}`,

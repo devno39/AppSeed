@@ -43,12 +43,23 @@ final class DeepLinkRouter {
         if let url = options.urlContexts.first?.url {
             pendingURL = url
         } else if let response = options.notificationResponse,
-                  let type = response.notification.request.content.userInfo["t"] as? String,
-                  let url = URL(string: "\(Self.scheme)://\(type)") {
+                  let url = Self.url(for: response.notification.request) {
             // Fallback: a cold-launch banner tap can reach the notification delegate with no response.
             pendingURL = url
         }
-        log(.info, .general, "DeepLinkRouter capture — pendingURL=\(pendingURL?.absoluteString ?? "nil")")
+        log(.info, .general, "DeepLinkRouter capture — pending host=\(pendingURL?.host ?? "nil")")
+    }
+
+    // MARK: - Push payload
+    // "t" is the host; "id" travels as `?id=` for the scene that owns the host to read.
+    static func url(for request: UNNotificationRequest) -> URL? {
+        let userInfo = request.content.userInfo
+        guard let type = userInfo["t"] as? String,
+              var components = URLComponents(string: "\(scheme)://\(type)") else { return nil }
+        if let id = userInfo["id"] as? String {
+            components.queryItems = [URLQueryItem(name: "id", value: id)]
+        }
+        return components.url
     }
 
     // MARK: - Handle (warm)
@@ -60,7 +71,7 @@ final class DeepLinkRouter {
     func drainPending() {
         guard let url = pendingURL else { return }
         pendingURL = nil
-        log(.info, .general, "DeepLinkRouter drain: routing \(url.absoluteString)")
+        log(.info, .general, "DeepLinkRouter drain: routing \(url.host ?? "-")")
         route(url: url)
     }
 
@@ -75,12 +86,12 @@ final class DeepLinkRouter {
 
         // Splash still root on cold-launch — hold until setToWindow drains.
         guard let tabBar = UIApplication.shared.sceneDelegate?.window?.rootViewController as? UITabBarController else {
-            log(.info, .general, "DeepLinkRouter: tab bar not yet root, deferring \(url.absoluteString)")
+            log(.info, .general, "DeepLinkRouter: tab bar not yet root, deferring \(hostString)")
             pendingURL = url
             return
         }
 
-        log(.info, .general, "DeepLinkRouter routing: \(url.absoluteString)")
+        log(.info, .general, "DeepLinkRouter routing: \(hostString)")
         tabBar.selectedIndex = host.tabIndex
 
         guard host == .paywall else { return }

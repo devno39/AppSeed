@@ -170,6 +170,17 @@ Widgets can't subscribe to realtime — they read snapshots the app writes.
 
 `PushNotificationManager` — APNs token registration + device-token upsert. Silent-push
 handling must guard cold launches (see the push rules in `supabase/README.md`).
+
+**A token's APNs environment follows the signing, not the build configuration.** A Release
+build run from Xcode and every simulator get sandbox tokens; an App Store or TestFlight build
+gets production ones. `currentEnvironment()` reads `aps-environment` from
+`embedded.mobileprovision` (no profile = App Store = production) and the upsert stores it in
+`device_tokens.environment`, which `send-push` uses to pick the host. A token sent to the
+wrong host gets `400 BadDeviceToken` and is deleted as dead.
+
+Banner taps: the payload's `t` is the deep-link host and its optional `id` becomes `?id=`
+(`DeepLinkRouter.url(for:)`, used by both the warm tap and the cold-launch capture). Logs
+carry the host only.
 `NotificationHelper` only asks for authorization.
 
 `LocalReminderHelper` schedules the app's own reminders. `sync(prefix:reminders:)`

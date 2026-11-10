@@ -10,11 +10,22 @@
 -- uniqueness — a token can only ever exist in one row.
 -- =====================================================
 create table if not exists public.device_tokens (
-    token      text primary key,
-    user_id    uuid not null references public.users (user_id) on delete cascade,
-    platform   text not null default 'ios',
-    updated_at timestamptz not null default now()
+    token       text primary key,
+    user_id     uuid not null references public.users (user_id) on delete cascade,
+    platform    text not null default 'ios',
+    environment text not null default 'production',
+    updated_at  timestamptz not null default now()
 );
+
+-- The APNs host the token belongs to. A sandbox token sent to the production host (or the other
+-- way round) gets 400 BadDeviceToken, which send-push treats as dead and deletes. The client reads
+-- it from the provisioning profile's aps-environment, never from the build configuration.
+-- Add the column before shipping a client that writes it: PostgREST rejects an unknown column,
+-- and the fire-and-forget token upsert would fail silently.
+alter table public.device_tokens add column if not exists environment text not null default 'production';
+alter table public.device_tokens drop constraint if exists device_tokens_environment_check;
+alter table public.device_tokens add constraint device_tokens_environment_check
+    check (environment in ('sandbox', 'production'));
 
 create index if not exists device_tokens_user_id_idx on public.device_tokens (user_id);
 

@@ -66,6 +66,7 @@ final class PushNotificationManager: NSObject {
             "token": .string(tokenHex),
             "user_id": .string(userId),
             "platform": .string("ios"),
+            "environment": .string(Self.currentEnvironment()),
             "updated_at": .string(Self.iso8601Formatter.string(from: Date()))
         ]
         SupabaseDatabaseHelper.upsert(.deviceTokens, data: data)
@@ -73,6 +74,24 @@ final class PushNotificationManager: NSObject {
 
     func handleDidFailToRegister(error: Error) {
         log(.error, .push, "registerForRemoteNotifications failed: \(error.localizedDescription)")
+    }
+
+    // The token's environment follows the signing, not the build configuration: a Release build run from
+    // Xcode and every simulator get sandbox tokens. An App Store build carries no profile, so production.
+    static func currentEnvironment() -> String {
+        #if targetEnvironment(simulator)
+        return "sandbox"
+        #else
+        guard let url = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision"),
+              let text = (try? Data(contentsOf: url)).flatMap({ String(data: $0, encoding: .isoLatin1) }),
+              let start = text.range(of: "<plist"),
+              let end = text.range(of: "</plist>"),
+              let plist = try? PropertyListSerialization.propertyList(
+                  from: Data(text[start.lowerBound..<end.upperBound].utf8), format: nil
+              ) as? [String: Any],
+              let entitlements = plist["Entitlements"] as? [String: Any] else { return "production" }
+        return entitlements["aps-environment"] as? String == "development" ? "sandbox" : "production"
+        #endif
     }
 
     // MARK: - Sign-out
@@ -163,8 +182,8 @@ extension PushNotificationManager: UNUserNotificationCenterDelegate {
         completionHandler([.banner, .sound, .badge])
     }
 
-    // Banner tap → deep link. Payload carries a route type under "t"; map it onto the
-    // app's URL scheme and let DeepLinkRouter handle host allowlisting + cold-launch.
+    // Banner tap → deep link. Payload carries a route type under "t" and an optional "id";
+    // DeepLinkRouter maps them onto the URL scheme and handles allowlisting + cold-launch.
     func userNotificationCenter(
         _ center: UNUserNotificationCenter,
         didReceive response: UNNotificationResponse,
@@ -172,11 +191,9 @@ extension PushNotificationManager: UNUserNotificationCenterDelegate {
     ) {
         defer { completionHandler() }
 
-        let userInfo = response.notification.request.content.userInfo
-        guard let type = userInfo["t"] as? String,
-              let url = URL(string: "appseed://\(type)") else { return }
+        guard let url = DeepLinkRouter.url(for: response.notification.request) else { return }
 
-        log(.info, .push, "banner tap routing: \(url.absoluteString)")
+        log(.info, .push, "banner tap routing: \(url.host ?? "-")")
         DispatchQueue.main.async {
             DeepLinkRouter.shared.handle(url: url)
         }

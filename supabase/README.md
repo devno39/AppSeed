@@ -73,7 +73,7 @@ fallback) holds the UI until the app is actually foregrounded:
 | Template | Contents |
 |---|---|
 | `001_users.sql` | `public.users` mirror of `auth.users`, own-row RLS, `delete_my_account()` |
-| `002_device_tokens_outbox.sql` | Device tokens + push outbox |
+| `002_device_tokens_outbox.sql` | Device tokens (with their APNs `environment`) + push outbox |
 | `003_app_config.sql` | Remote config table, `admins` registry, `is_admin()`, admin-only writes, `is_public` pre-auth reads |
 | `004_storage.sql` | Private bucket + owner-scoped storage RLS |
 | `005_storage_purge.sql` | Purge queue, orphan scan, cron wiring |
