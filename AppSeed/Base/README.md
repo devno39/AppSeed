@@ -60,19 +60,34 @@ except the generic action-sheet shortcut.
 - **`Sheet/`** — `BottomSheetViewController<VM, Router>` + `BottomSheetViewModel/Router/Builder`: action sheets (option lists). `BottomSheetBuilder` is used directly for the inline language/theme pickers in Profile.
 - **`Form/`** — `FormBottomSheetViewController<VM, Router>` + `FormBottomSheetViewModel/Router/Builder`: form sheets (inputs + save). Save is fire-and-forget — the service call completes even if the sheet dismisses.
 
-Four knobs on the action sheet, all reaching the view model through `presentBottomSheet(…)`
-and `BottomSheetBuilder`:
+Both present on the **system sheet**, as tall as their content: `prepareFittedSheet(delegate:height:)`
+(`Extensions/UIViewController+Extension.swift`) sets `.pageSheet` with one `.fitted` custom detent,
+so the grabber, the dimming, the swipe and the keyboard all come from iOS. The height is measured
+above the bottom safe area (the sheet adds that itself) and capped at the largest detent; a sheet
+whose content changes height calls `refitSheet()` — both bases do it from `viewDidLayoutSubviews`.
+Routers simply `present(vc, animated: true)`; no `modalPresentationStyle`, no hand-made dim or pan.
 
-- `onDismiss` — fires once the sheet has left the screen, whichever way it left (button,
-  action row, swipe, backdrop). This is what lets a queued caller take its turn; see
-  `Helpers/README.md` → Launch prompts. The view model has always declared it and the view
-  controller has always fired it; what was missing was a way in from the generic
-  `presentBottomSheet(…)` path, so nothing ever set it.
-- `dismissesOnActionTap` — off for sheets whose rows toggle state in place (the permission sheet).
-- `dismissesOnBackdropTap` — off when a stray tap outside must not close the sheet. Swipe
-  still works; only the accidental dismissal is gone.
-- `BottomSheetAction.isPro` — puts a `ProBadgeView` in the trailing slot. A `.normal` row
-  never shows a chevron, so the slot is free.
+- The form sheet's scroll view sits between the title and the save button and clips, so scrolled
+  content never runs over the title; the button rides `keyboardLayoutGuide`.
+  `placesSaveButtonInContent = true` drops the bottom button for a form that puts its action inside
+  the content (the scroll view then ends at the keyboard).
+- Content sits in `addContentColumn()` (500 pt), so a sheet on a wide screen does not stretch.
+
+Knobs on the action sheet:
+
+- `onDismiss` — fires **once** whichever way the sheet left: its own `dismiss` (button, action row)
+  or the user's swipe / tap outside (`presentationControllerDidDismiss`). This is what lets a queued
+  caller take its turn; see `Helpers/README.md` → Launch prompts. A row's or button's handler runs
+  after the sheet is gone, before `onDismiss`.
+- `dismissesOnActionTap` — set on the view model; off for sheets whose rows toggle state in place
+  (the permission sheet, which refreshes them with `reloadActions(_:)`).
+- `dismissesOnSwipe = false` → `isModalInPresentation` and no grabber, for a sheet that must be
+  answered (it also blocks the tap outside — the system sheet ties the two together).
+- `BottomSheetAction.style` — `.normal` (a row on a surface card with an accent icon tile),
+  `.selectable` (checkmark when `isSelected`), `.info` (no card, no tap, wrapping text: explains
+  rather than acts — What's New uses it).
+- `BottomSheetAction.isPro` — puts a `ProBadgeView` on the row's top trailing corner.
+- `BottomSheetButton` defaults to `.accent`.
 
 ## Form field library (`UI/Form/`)
 

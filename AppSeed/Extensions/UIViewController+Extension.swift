@@ -31,3 +31,29 @@ public extension UIViewController {
         return statusBarHeight + navBarHeight
     }
 }
+
+// MARK: - Fitted Sheet
+// The system sheet, as tall as its content: the grabber, the dimming, the swipe and the keyboard all
+// come from iOS. `height` is measured above the bottom safe area, which the sheet adds on its own.
+extension UIViewController {
+    func prepareFittedSheet(delegate: UIAdaptivePresentationControllerDelegate, height: @escaping () -> CGFloat?) {
+        modalPresentationStyle = .pageSheet
+        presentationController?.delegate = delegate
+        sheetPresentationController?.prefersGrabberVisible = true
+        sheetPresentationController?.detents = [
+            .custom(identifier: .fitted) { context in
+                height().map { min($0, context.maximumDetentValue) }
+            }
+        ]
+    }
+
+    func refitSheet() {
+        sheetPresentationController?.animateChanges {
+            sheetPresentationController?.invalidateDetents()
+        }
+    }
+}
+
+extension UISheetPresentationController.Detent.Identifier {
+    static let fitted = Self("fitted")
+}

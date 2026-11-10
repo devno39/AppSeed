@@ -15,6 +15,8 @@ struct BottomSheetAction {
     enum Style {
         case normal
         case selectable
+        // Explains rather than acts: no card, no tap.
+        case info
     }
 
     let id: String
@@ -59,7 +61,7 @@ struct BottomSheetButton {
     let style: BaseButton.Style
     let handler: EmptyClosure?
 
-    init(title: String, style: BaseButton.Style = .primary, handler: EmptyClosure? = nil) {
+    init(title: String, style: BaseButton.Style = .accent, handler: EmptyClosure? = nil) {
         self.title = title
         self.style = style
         self.handler = handler
@@ -73,10 +75,8 @@ protocol BottomSheetViewModelDataSource {
     var actions: [BottomSheetAction] { get set }
     var button: BottomSheetButton? { get set }
     var customView: UIView? { get set }
-    var cornerRadius: CGFloat { get }
-    var prefersGrabberVisible: Bool { get }
     var dismissesOnActionTap: Bool { get }
-    var dismissesOnBackdropTap: Bool { get set }
+    var dismissesOnSwipe: Bool { get set }
 }
 
 // MARK: - Closure
@@ -98,10 +98,8 @@ class BottomSheetViewModel: BaseViewModel, BottomSheetViewModelProtocol {
     var actions: [BottomSheetAction] = []
     var button: BottomSheetButton?
     var customView: UIView?
-    var cornerRadius: CGFloat { 24 }
-    var prefersGrabberVisible: Bool { false }
     var dismissesOnActionTap: Bool = true
-    var dismissesOnBackdropTap: Bool = true
+    var dismissesOnSwipe: Bool = true
 
     // MARK: - Closure
     var onDismiss: EmptyClosure?

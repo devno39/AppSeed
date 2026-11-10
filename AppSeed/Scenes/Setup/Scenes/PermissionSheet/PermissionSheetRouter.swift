@@ -16,8 +16,7 @@ extension PermissionSheetRoute where Self: BaseRouter {
     // onPresented, not "before present": counted before it, a dropped presentation spends a turn unseen.
     func presentPermissionSheet(onDismiss: EmptyClosure? = nil, onPresented: EmptyClosure? = nil) {
         let vc = PermissionSheetBuilder(onDismiss: onDismiss).build()
-        vc.modalPresentationStyle = .overFullScreen
-        viewController?.present(vc, animated: false, completion: onPresented)
+        viewController?.present(vc, animated: true, completion: onPresented)
     }
 }
 

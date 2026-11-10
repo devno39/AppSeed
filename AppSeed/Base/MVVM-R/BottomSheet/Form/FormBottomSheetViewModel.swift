@@ -12,7 +12,6 @@ protocol FormBottomSheetViewModelDataSource {
     var sheetTitle: String? { get set }
     var sheetSubtitle: String? { get set }
     var saveTitle: String { get set }
-    var cornerRadius: CGFloat { get }
 }
 
 // MARK: - Closure
@@ -30,7 +29,6 @@ class FormBottomSheetViewModel: BaseViewModel, FormBottomSheetViewModelProtocol 
     var sheetTitle: String?
     var sheetSubtitle: String?
     var saveTitle: String = "Save"
-    var cornerRadius: CGFloat { 24 }
 
     // MARK: - Closure
     var onSave: EmptyClosure?

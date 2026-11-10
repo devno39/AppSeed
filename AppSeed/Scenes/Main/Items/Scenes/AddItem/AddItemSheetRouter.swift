@@ -15,8 +15,7 @@ protocol AddItemSheetRoute {
 extension AddItemSheetRoute where Self: BaseRouter {
     func presentAddItemSheet(onSubmit: AnyClosure<AddItemModel>?) {
         let vc = AddItemSheetBuilder(onSubmit: onSubmit).build()
-        vc.modalPresentationStyle = .overFullScreen
-        viewController?.present(vc, animated: false)
+        viewController?.present(vc, animated: true)
     }
 }
 

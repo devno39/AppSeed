@@ -8,7 +8,10 @@
 import UIKit
 import SnapKit
 
-class BottomSheetViewController<V: BottomSheetViewModelProtocol, R: BottomSheetRouter>: BaseViewController<V, R> {
+class BottomSheetViewController<V: BottomSheetViewModelProtocol, R: BottomSheetRouter>: BaseViewController<V, R>, UIAdaptivePresentationControllerDelegate {
+
+    // MARK: - Constants
+    private let bottomInset: CGFloat = 16
 
     // MARK: - UI
     private lazy var scrollView: UIScrollView = {
@@ -25,26 +28,6 @@ class BottomSheetViewController<V: BottomSheetViewModelProtocol, R: BottomSheetR
         return stack
     }()
 
-    private lazy var grabberView: UIView = {
-        let view = UIView()
-        view.backgroundColor = Palette.palette1.color.withAlphaComponent(0.3)
-        view.layer.cornerRadius = 2
-        return view
-    }()
-
-    private lazy var grabberContainer: UIView = {
-        let container = UIView()
-        container.addSubview(grabberView)
-        grabberView.snp.makeConstraints {
-            $0.top.equalToSuperview().offset(12)
-            $0.centerX.equalToSuperview()
-            $0.width.equalTo(36)
-            $0.height.equalTo(4)
-            $0.bottom.equalToSuperview().offset(-12)
-        }
-        return container
-    }()
-
     private lazy var titleLabel: BaseLabel = {
         let label = BaseLabel(fontSize: 18, fontWeight: .bold, textColor: ColorText.textPrimary.color)
         label.textAlignment = .center
@@ -55,10 +38,8 @@ class BottomSheetViewController<V: BottomSheetViewModelProtocol, R: BottomSheetR
         let container = UIView()
         container.addSubview(titleLabel)
         titleLabel.snp.makeConstraints {
-            $0.top.equalToSuperview()
-            $0.leading.equalToSuperview().offset(24)
-            $0.trailing.equalToSuperview().offset(-24)
-            $0.bottom.equalToSuperview()
+            $0.top.bottom.equalToSuperview()
+            $0.leading.trailing.equalToSuperview().inset(24)
         }
         return container
     }()
@@ -74,9 +55,8 @@ class BottomSheetViewController<V: BottomSheetViewModelProtocol, R: BottomSheetR
         container.addSubview(subtitleLabel)
         subtitleLabel.snp.makeConstraints {
             $0.top.equalToSuperview().offset(4)
-            $0.leading.equalToSuperview().offset(24)
-            $0.trailing.equalToSuperview().offset(-24)
             $0.bottom.equalToSuperview()
+            $0.leading.trailing.equalToSuperview().inset(24)
         }
         return container
     }()
@@ -92,8 +72,7 @@ class BottomSheetViewController<V: BottomSheetViewModelProtocol, R: BottomSheetR
         container.addSubview(actionButton)
         actionButton.snp.makeConstraints {
             $0.top.equalToSuperview().offset(8)
-            $0.leading.equalToSuperview().offset(16)
-            $0.trailing.equalToSuperview().offset(-16)
+            $0.leading.trailing.equalToSuperview().inset(16)
             $0.bottom.equalToSuperview()
             $0.height.equalTo(50)
         }
@@ -102,25 +81,27 @@ class BottomSheetViewController<V: BottomSheetViewModelProtocol, R: BottomSheetR
 
     // MARK: - Properties
     private var actionViews: [BottomSheetActionView] = []
-    private var dimView: UIView?
-    private var isDismissing = false
-    private var hasAppeared = false
+    private var fittedHeight: CGFloat = 0
 
-    // MARK: - Life Cycle
-    override func viewDidLoad() {
-        super.viewDidLoad()
-        view.backgroundColor = .clear
-        setupDim()
-        setupContainer()
-        setupPanGesture()
+    // MARK: - Init
+    required init(viewModel: V, router: R) {
+        super.init(viewModel: viewModel, router: router)
+        prepareFittedSheet(delegate: self) { [weak self] in self?.contentHeight }
+        isModalInPresentation = !viewModel.dismissesOnSwipe
+        sheetPresentationController?.prefersGrabberVisible = viewModel.dismissesOnSwipe
     }
 
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    // MARK: - Life Cycle
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        guard !hasAppeared else { return }
-        hasAppeared = true
-        configureContainer()
-        animateIn()
+        let height = contentHeight
+        guard abs(height - fittedHeight) > 1 else { return }
+        fittedHeight = height
+        refitSheet()
     }
 
     // MARK: - Prepare
@@ -129,118 +110,27 @@ class BottomSheetViewController<V: BottomSheetViewModelProtocol, R: BottomSheetR
         draw()
     }
 
-    // MARK: - Setup
-    private func setupDim() {
-        let dim = UIView()
-        dim.backgroundColor = UIColor.black.withAlphaComponent(0.4)
-        dim.alpha = 0
-        dim.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(dimTapped)))
-        view.insertSubview(dim, at: 0)
-        dim.snp.makeConstraints { $0.edges.equalToSuperview() }
-        dimView = dim
-    }
-
-    private func setupContainer() {
-        scrollView.backgroundColor = ColorBackground.backgroundPrimary.color
-        scrollView.layer.cornerRadius = viewModel?.cornerRadius ?? 24
-        scrollView.layer.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]
-        scrollView.layer.masksToBounds = true
-    }
-
-    private func configureContainer() {
-        view.layoutIfNeeded()
-        let targetSize = contentStack.systemLayoutSizeFitting(
-            CGSize(width: view.bounds.width, height: UIView.layoutFittingCompressedSize.height),
-            withHorizontalFittingPriority: .required,
-            verticalFittingPriority: .fittingSizeLevel
-        )
-        let contentHeight = targetSize.height + view.safeAreaInsets.bottom + 8
-
-        scrollView.snp.remakeConstraints {
-            $0.leading.trailing.bottom.equalToSuperview()
-            $0.height.equalTo(contentHeight)
-        }
-        view.layoutIfNeeded()
-        scrollView.transform = CGAffineTransform(translationX: 0, y: contentHeight)
-    }
-
-    // MARK: - Animation
-    private func animateIn() {
-        UIView.animate(withDuration: 0.35, delay: 0, usingSpringWithDamping: 0.9, initialSpringVelocity: 0.5) {
-            self.dimView?.alpha = 1
-            self.scrollView.transform = .identity
-        }
-    }
-
+    // MARK: - Dismiss
+    // A sheet can close itself, close on a tap, or be swiped away; every way out reports once.
     override func dismiss(animated flag: Bool, completion: (() -> Void)? = nil) {
-        if presentedViewController != nil {
+        guard presentedViewController == nil else {
             super.dismiss(animated: flag, completion: completion)
             return
         }
-        guard flag, !isDismissing else {
-            let onDismiss = viewModel?.onDismiss
-            super.dismiss(animated: false) {
-                completion?()
-                onDismiss?()
-            }
-            return
-        }
-        isDismissing = true
-        UIView.animate(withDuration: 0.25, animations: {
-            self.dimView?.alpha = 0
-            self.scrollView.transform = CGAffineTransform(translationX: 0, y: self.scrollView.bounds.height)
-        }) { _ in
-            self.dismiss(animated: false, completion: completion)
+        let onDismiss = viewModel?.onDismiss
+        super.dismiss(animated: flag) {
+            completion?()
+            onDismiss?()
         }
     }
 
-    // MARK: - Gestures
-    private func setupPanGesture() {
-        let pan = UIPanGestureRecognizer(target: self, action: #selector(handlePan(_:)))
-        scrollView.addGestureRecognizer(pan)
-    }
-
-    @objc private func handlePan(_ gesture: UIPanGestureRecognizer) {
-        let translation = gesture.translation(in: view)
-
-        switch gesture.state {
-        case .changed:
-            let offset = max(0, translation.y)
-            scrollView.transform = CGAffineTransform(translationX: 0, y: offset)
-            let progress = min(offset / 300, 1)
-            dimView?.alpha = 1 - progress * 0.5
-        case .ended, .cancelled:
-            let velocity = gesture.velocity(in: view)
-            if translation.y > 100 || velocity.y > 500 {
-                dismiss(animated: true)
-            } else {
-                UIView.animate(withDuration: 0.3, delay: 0, usingSpringWithDamping: 0.9, initialSpringVelocity: 0.5) {
-                    self.scrollView.transform = .identity
-                    self.dimView?.alpha = 1
-                }
-            }
-        default:
-            break
-        }
-    }
-
-    @objc private func dimTapped() {
-        if isKeyboardVisible {
-            view.endEditing(true)
-            return
-        }
-        guard viewModel?.dismissesOnBackdropTap ?? true else { return }
-        dismiss(animated: true)
+    func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
+        viewModel?.onDismiss?()
     }
 
     // MARK: - Actions
     @objc private func actionButtonTapped() {
-        let handler = viewModel?.button?.handler
-        let onDismiss = viewModel?.onDismiss
-        dismiss(animated: true) {
-            handler?()
-            onDismiss?()
-        }
+        dismiss(animated: true, completion: viewModel?.button?.handler)
     }
 
     func reloadActions(_ actions: [BottomSheetAction]) {
@@ -253,16 +143,22 @@ class BottomSheetViewController<V: BottomSheetViewModelProtocol, R: BottomSheetR
     private func actionViewTapped(_ action: BottomSheetAction) {
         guard action.isEnabled else { return }
         if viewModel?.dismissesOnActionTap == true {
-            let onDismiss = viewModel?.onDismiss
-            dismiss(animated: true) {
-                action.handler?()
-                onDismiss?()
-            }
+            dismiss(animated: true, completion: action.handler)
         } else {
             action.handler?()
         }
     }
 
+    // MARK: - Private
+    private var contentHeight: CGFloat {
+        let width = min(view.bounds.width - view.safeAreaInsets.left - view.safeAreaInsets.right, .maxContentWidth)
+        let size = contentStack.systemLayoutSizeFitting(
+            CGSize(width: width, height: UIView.layoutFittingCompressedSize.height),
+            withHorizontalFittingPriority: .required,
+            verticalFittingPriority: .fittingSizeLevel
+        )
+        return size.height + bottomInset
+    }
 }
 
 // MARK: - Draw
@@ -271,48 +167,43 @@ extension BottomSheetViewController {
         view.addSubview(scrollView)
         scrollView.addSubview(contentStack)
 
+        let column = view.addContentColumn()
         scrollView.snp.makeConstraints {
-            $0.top.leading.trailing.equalToSuperview()
-            $0.bottom.equalTo(view.safeAreaLayoutGuide).offset(-8)
+            $0.top.bottom.equalToSuperview()
+            $0.leading.trailing.equalTo(column)
         }
-
         contentStack.snp.makeConstraints {
-            $0.edges.equalToSuperview()
-            $0.width.equalToSuperview()
+            $0.edges.equalTo(scrollView.contentLayoutGuide)
+            $0.width.equalTo(scrollView.frameLayoutGuide)
         }
 
-        // Grabber
-        contentStack.addArrangedSubview(grabberContainer)
+        contentStack.isLayoutMarginsRelativeArrangement = true
+        contentStack.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 28, leading: 0, bottom: 0, trailing: 0)
 
-        // Title
         if let title = viewModel?.sheetTitle {
             titleLabel.text = title
             contentStack.addArrangedSubview(titleContainer)
         }
 
-        // Subtitle
         if let subtitle = viewModel?.sheetSubtitle {
             subtitleLabel.text = subtitle
             contentStack.addArrangedSubview(subtitleContainer)
-            contentStack.setCustomSpacing(12, after: subtitleContainer)
+            contentStack.setCustomSpacing(16, after: subtitleContainer)
         } else if viewModel?.sheetTitle != nil {
-            contentStack.setCustomSpacing(12, after: titleContainer)
+            contentStack.setCustomSpacing(16, after: titleContainer)
         }
 
-        // Custom View
         if let customView = viewModel?.customView {
             let wrapper = UIView()
             wrapper.addSubview(customView)
             customView.snp.makeConstraints {
                 $0.top.equalToSuperview().offset(8)
-                $0.leading.equalToSuperview().offset(16)
-                $0.trailing.equalToSuperview().offset(-16)
-                $0.bottom.equalToSuperview()
+                $0.leading.trailing.equalToSuperview().inset(16)
+                $0.bottom.equalToSuperview().offset(-5)
             }
             contentStack.addArrangedSubview(wrapper)
         }
 
-        // Actions
         for action in viewModel?.actions ?? [] {
             let actionView = BottomSheetActionView()
             actionView.configure(with: action)
@@ -323,7 +214,6 @@ extension BottomSheetViewController {
             actionViews.append(actionView)
         }
 
-        // Button
         if let buttonModel = viewModel?.button {
             actionButton.setTitle(buttonModel.title, for: .normal)
             actionButton.style = buttonModel.style
@@ -334,32 +224,23 @@ extension BottomSheetViewController {
 }
 
 // MARK: - BottomSheetActionView
-final class BottomSheetActionView: UIView, PaletteUpdatable {
+final class BottomSheetActionView: UIView {
 
     // MARK: - Constants
+    private let cornerRadius: CGFloat = 20
+    private let padding: CGFloat = 10
     private let iconSize: CGFloat = 40
+    private let textInset: CGFloat = 16
 
     // MARK: - UI
-    private lazy var containerView: UIView = {
-        let view = UIView()
-        view.backgroundColor = ColorBackground.backgroundSecondary.color
-        view.layer.cornerRadius = 18
-        view.layer.borderWidth = 1
-        view.setBorderColor(ColorBackground.backgroundBorder.color)
-        return view
-    }()
+    private lazy var surfaceView = FormSurfaceView(cornerRadius: cornerRadius)
 
-    private lazy var iconContainerView: UIView = {
-        let view = UIView()
-        view.backgroundColor = ColorBackground.backgroundTertiary.color
-        view.layer.cornerRadius = iconSize / 2
-        return view
-    }()
+    private lazy var iconContainer = AccentSurfaceView(cornerRadius: cornerRadius - padding)
 
     private lazy var iconImageView: UIImageView = {
         let view = UIImageView()
-        view.contentMode = .scaleAspectFit
-        view.tintColor = Palette.palette1.color
+        view.contentMode = .center
+        view.tintColor = ColorText.onAccent.color
         return view
     }()
 
@@ -367,36 +248,49 @@ final class BottomSheetActionView: UIView, PaletteUpdatable {
         let label = UILabel()
         label.font = .systemFont(ofSize: 20)
         label.textAlignment = .center
-        label.isHidden = true
         return label
     }()
 
     private lazy var titleLabel: BaseLabel = {
-        let label = BaseLabel(fontSize: 15, fontWeight: .semibold, textColor: ColorText.textPrimary.color)
+        let label = BaseLabel(fontSize: 15, fontWeight: .heavy, textColor: ColorText.textPrimary.color)
         label.numberOfLines = 1
         return label
     }()
 
     private lazy var subtitleLabel: BaseLabel = {
-        let label = BaseLabel(fontSize: 13, fontWeight: .regular, textColor: ColorText.textSecondary.color)
+        let label = BaseLabel(fontSize: 12.5, fontWeight: .semibold, textColor: ColorText.textSecondary.color)
         label.numberOfLines = 1
         return label
     }()
 
-    private lazy var chevronView: UIImageView = {
-        let view = UIImageView()
-        view.contentMode = .scaleAspectFit
-        view.tintColor = ColorText.textSecondary.color
-        view.image = Symbols.chevron_right.symbolSmall()
+    private lazy var labelStack: UIStackView = {
+        let stack = UIStackView(arrangedSubviews: [titleLabel, subtitleLabel])
+        stack.axis = .vertical
+        stack.spacing = 2
+        return stack
+    }()
+
+    private lazy var checkmarkView: UIImageView = {
+        let config = UIImage.SymbolConfiguration(pointSize: 14, weight: .bold)
+        let view = UIImageView(image: UIImage(systemName: Symbols.checkmark.symbolName, withConfiguration: config))
+        view.tintColor = ColorText.textPrimary.color
+        view.contentMode = .center
+        view.setContentHuggingPriority(.required, for: .horizontal)
         return view
     }()
 
-    // Sits where the chevron would: a .normal row never shows one, so the trailing slot is free.
-    private lazy var proBadge: ProBadgeView = {
-        let view = ProBadgeView(filled: false)
-        view.isHidden = true
-        return view
+    private lazy var proBadge = ProBadgeView(filled: false)
+
+    private lazy var rowStack: UIStackView = {
+        let stack = UIStackView(arrangedSubviews: [iconContainer, labelStack, checkmarkView])
+        stack.axis = .horizontal
+        stack.alignment = .center
+        stack.spacing = 12
+        return stack
     }()
+
+    // MARK: - Properties
+    private var rowLeading: Constraint?
 
     // MARK: - Closure
     var onTap: EmptyClosure?
@@ -405,28 +299,11 @@ final class BottomSheetActionView: UIView, PaletteUpdatable {
     override init(frame: CGRect) {
         super.init(frame: frame)
         draw()
-        setupGesture()
+        addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(handleTap)))
     }
 
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
-    }
-
-    // MARK: - Gesture
-    private func setupGesture() {
-        let tap = UITapGestureRecognizer(target: self, action: #selector(handleTap))
-        addGestureRecognizer(tap)
-    }
-
-    @objc private func handleTap() {
-        UIView.animate(withDuration: 0.1, animations: {
-            self.containerView.transform = CGAffineTransform(scaleX: 0.97, y: 0.97)
-        }) { _ in
-            UIView.animate(withDuration: 0.1) {
-                self.containerView.transform = .identity
-            }
-        }
-        onTap?()
     }
 
     // MARK: - Configure
@@ -435,114 +312,67 @@ final class BottomSheetActionView: UIView, PaletteUpdatable {
         subtitleLabel.text = action.subtitle
         subtitleLabel.isHidden = action.subtitle == nil
 
+        let config = UIImage.SymbolConfiguration(pointSize: 18, weight: .semibold)
+        iconImageView.image = action.icon.flatMap { UIImage(systemName: $0, withConfiguration: config) }
         iconEmojiLabel.text = action.emoji
-        iconEmojiLabel.isHidden = action.emoji == nil
         iconImageView.isHidden = action.emoji != nil
+        iconContainer.isHidden = action.icon == nil && action.emoji == nil
+        rowLeading?.update(inset: iconContainer.isHidden ? textInset : padding)
 
-        switch action.style {
-        case .normal:
-            iconContainerView.isHidden = action.icon == nil && action.emoji == nil
-            if let icon = action.icon {
-                let config = UIImage.SymbolConfiguration(pointSize: 18, weight: .medium)
-                iconImageView.image = UIImage(systemName: icon, withConfiguration: config)
-            }
-            chevronView.isHidden = true
+        let isInfo = action.style == .info
+        surfaceView.isHidden = isInfo
+        titleLabel.numberOfLines = isInfo ? 0 : 1
 
-        case .selectable:
-            if let icon = action.icon {
-                iconContainerView.isHidden = false
-                let config = UIImage.SymbolConfiguration(pointSize: 18, weight: .medium)
-                iconImageView.image = UIImage(systemName: icon, withConfiguration: config)
-            } else {
-                iconContainerView.isHidden = true
-                titleLabel.snp.updateConstraints {
-                    $0.leading.equalTo(iconContainerView.snp.trailing).offset(-iconSize + 2)
-                }
-            }
-
-            if action.isSelected {
-                chevronView.image = UIImage(systemName: Symbols.checkmark.symbolName, withConfiguration: UIImage.SymbolConfiguration(pointSize: 14, weight: .semibold))
-                chevronView.tintColor = Palette.palette1.color
-                chevronView.isHidden = false
-            } else {
-                chevronView.isHidden = true
-            }
-        }
-
+        checkmarkView.isHidden = !(action.style == .selectable && action.isSelected)
         proBadge.isHidden = !action.isPro
 
-        containerView.alpha = action.isEnabled ? 1.0 : 0.4
-        isUserInteractionEnabled = action.isEnabled
+        alpha = action.isEnabled ? 1 : 0.4
+        isUserInteractionEnabled = action.isEnabled && !isInfo
     }
 
-    // MARK: - PaletteUpdatable
-    @objc dynamic func updatePaletteColors() {
-        iconImageView.tintColor = Palette.palette1.color
+    // MARK: - Gesture
+    @objc private func handleTap() {
+        UIView.animate(withDuration: 0.1, animations: {
+            self.transform = CGAffineTransform(scaleX: 0.97, y: 0.97)
+        }) { _ in
+            UIView.animate(withDuration: 0.1) {
+                self.transform = .identity
+            }
+        }
+        onTap?()
     }
 }
 
 // MARK: - BottomSheetActionView Draw
 extension BottomSheetActionView {
     private func draw() {
-        addSubview(containerView)
-        containerView.addSubview(iconContainerView)
-        iconContainerView.addSubview(iconImageView)
-        iconContainerView.addSubview(iconEmojiLabel)
-        containerView.addSubview(titleLabel)
-        containerView.addSubview(subtitleLabel)
-        containerView.addSubview(chevronView)
-        containerView.addSubview(proBadge)
+        addSubview(surfaceView)
+        addSubview(rowStack)
+        addSubview(proBadge)
+        iconContainer.addSubview(iconImageView)
+        iconContainer.addSubview(iconEmojiLabel)
 
-        // Container
-        containerView.snp.makeConstraints {
-            $0.top.equalToSuperview().offset(4)
-            $0.bottom.equalToSuperview().offset(-4)
-            $0.leading.equalToSuperview().offset(16)
-            $0.trailing.equalToSuperview().offset(-16)
+        surfaceView.snp.makeConstraints {
+            $0.top.bottom.equalToSuperview().inset(5)
+            $0.leading.trailing.equalToSuperview().inset(16)
         }
-
-        // Icon container
-        iconContainerView.snp.makeConstraints {
-            $0.leading.equalToSuperview().offset(14)
-            $0.centerY.equalToSuperview()
-            $0.width.height.equalTo(iconSize)
+        rowStack.snp.makeConstraints {
+            $0.top.bottom.equalTo(surfaceView).inset(padding)
+            $0.trailing.equalTo(surfaceView).inset(textInset)
+            rowLeading = $0.leading.equalTo(surfaceView).inset(padding).constraint
+            $0.height.greaterThanOrEqualTo(iconSize)
         }
-
+        iconContainer.snp.makeConstraints {
+            $0.size.equalTo(iconSize)
+        }
+        proBadge.snp.makeConstraints {
+            $0.top.trailing.equalTo(surfaceView).inset(padding)
+        }
         iconImageView.snp.makeConstraints {
             $0.center.equalToSuperview()
-            $0.width.height.equalTo(20)
         }
-
         iconEmojiLabel.snp.makeConstraints {
             $0.center.equalToSuperview()
-        }
-
-        // Chevron
-        chevronView.snp.makeConstraints {
-            $0.trailing.equalToSuperview().offset(-14)
-            $0.centerY.equalToSuperview()
-            $0.width.height.equalTo(14)
-        }
-
-        // Pro badge
-        proBadge.snp.makeConstraints {
-            $0.trailing.equalToSuperview().offset(-14)
-            $0.centerY.equalToSuperview()
-        }
-
-        // Title
-        titleLabel.snp.makeConstraints {
-            $0.top.equalToSuperview().offset(14)
-            $0.leading.equalTo(iconContainerView.snp.trailing).offset(12)
-            $0.trailing.lessThanOrEqualTo(chevronView.snp.leading).offset(-8)
-        }
-
-        // Subtitle
-        subtitleLabel.snp.makeConstraints {
-            $0.top.equalTo(titleLabel.snp.bottom).offset(2)
-            $0.leading.equalTo(titleLabel)
-            $0.trailing.lessThanOrEqualTo(chevronView.snp.leading).offset(-8)
-            $0.bottom.equalToSuperview().offset(-14)
         }
     }
 }

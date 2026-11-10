@@ -24,8 +24,6 @@ final class PermissionSheetBuilder: BaseBuilder {
         viewModel.sheetTitle = SetupLocalizable.permission_title
         viewModel.sheetSubtitle = SetupLocalizable.permission_subtitle
         viewModel.dismissesOnActionTap = false
-        // Swipe still closes it; only the accidental backdrop tap is off.
-        viewModel.dismissesOnBackdropTap = false
         viewModel.actions = PermissionSheetActions.make()
         viewModel.onDismiss = onDismiss
 

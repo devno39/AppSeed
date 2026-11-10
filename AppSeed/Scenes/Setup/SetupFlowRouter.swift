@@ -15,8 +15,7 @@ protocol SetupFlowRoute {
 extension SetupFlowRoute where Self: BaseRouter {
     func presentSetupFlow(onComplete: EmptyClosure? = nil) {
         let vc = SetupFlowBuilder(onComplete: onComplete).build()
-        vc.modalPresentationStyle = .overFullScreen
-        viewController?.present(vc, animated: false)
+        viewController?.present(vc, animated: true)
     }
 }
 

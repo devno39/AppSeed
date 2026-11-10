@@ -15,7 +15,6 @@ protocol BottomSheetRoute {
         actions: [BottomSheetAction],
         button: BottomSheetButton?,
         customView: UIView?,
-        dismissesOnActionTap: Bool,
         onDismiss: EmptyClosure?
     )
 }
@@ -27,7 +26,6 @@ extension BottomSheetRoute where Self: BaseRouter {
         actions: [BottomSheetAction] = [],
         button: BottomSheetButton? = nil,
         customView: UIView? = nil,
-        dismissesOnActionTap: Bool = true,
         onDismiss: EmptyClosure? = nil
     ) {
         let vc = BottomSheetBuilder(
@@ -36,11 +34,9 @@ extension BottomSheetRoute where Self: BaseRouter {
             actions: actions,
             button: button,
             customView: customView,
-            dismissesOnActionTap: dismissesOnActionTap,
             onDismiss: onDismiss
         ).build()
-        vc.modalPresentationStyle = .overFullScreen
-        viewController?.present(vc, animated: false)
+        viewController?.present(vc, animated: true)
     }
 }
 

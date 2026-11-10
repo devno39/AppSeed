@@ -15,8 +15,7 @@ protocol FeedbackSheetRoute {
 extension FeedbackSheetRoute where Self: BaseRouter {
     func presentFeedbackSheet() {
         let vc = FeedbackSheetBuilder().build()
-        vc.modalPresentationStyle = .overFullScreen
-        viewController?.present(vc, animated: false)
+        viewController?.present(vc, animated: true)
     }
 }
 

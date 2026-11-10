@@ -14,8 +14,7 @@ protocol FormBottomSheetRoute {
 
 extension FormBottomSheetRoute where Self: BaseRouter {
     func presentFormSheet(_ sheet: UIViewController) {
-        sheet.modalPresentationStyle = .overFullScreen
-        viewController?.present(sheet, animated: false)
+        viewController?.present(sheet, animated: true)
     }
 }
 
