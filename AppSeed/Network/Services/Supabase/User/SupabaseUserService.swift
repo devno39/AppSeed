@@ -128,7 +128,7 @@ final class SupabaseUserService: UserServiceProtocol {
     // MARK: - Delete
     // delete_my_account (SECURITY DEFINER, 005) purges the account's rows and queues its storage
     // files in the same transaction — a client delete after it would run without a session.
-    // With an Apple code, revoke-apple-token revokes the Apple token first, then runs the same RPC.
+    // With an Apple code, revoke-apple-token runs the same RPC, then revokes the Apple token.
     func deleteAccount(userId: String, appleAuthorizationCode: String?, completion: @escaping AnyClosure<Error?>) {
         Task {
             do {

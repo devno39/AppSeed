@@ -1,9 +1,11 @@
 // send-push — push pipeline worker (template skeleton).
 //
-// Invoked by pg_cron with a batch of push_outbox row IDs and the x-internal-secret header
-// (INTERNAL_FUNCTION_SECRET). For each row still pending:
-//   1. Load the outbox row + the recipient's device tokens (service role bypasses
-//      RLS — this function is the only writer/drainer of push_outbox).
+// Invoked by pg_cron with the x-internal-secret header (INTERNAL_FUNCTION_SECRET).
+// It claims its own batch through claim_push_outbox (002), never by ids a caller names:
+// the claim locks and bumps the rows in one statement, so overlapping runs cannot send a
+// row twice. For each claimed row:
+//   1. Load the recipient's device tokens (service role bypasses RLS — this function is
+//      the only drainer of push_outbox).
 //   2. Mint an APNs ES256 JWT (module-scope cached — see getOrMintJwt).
 //   3. Build a channel-specific APNs payload (silent content-available=1, visible
 //      alert + mutable-content, NEVER both — hard rule #1, hybrid payloads break
@@ -23,10 +25,8 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient, SupabaseClient } from "jsr:@supabase/supabase-js@2";
 import { hasInternalSecret } from "../_shared/internal_secret.ts";
 
-const MAX_OUTBOX_IDS = 200;
+const BATCH_SIZE = 200;
 const MAX_ATTEMPTS = 3;
-const BACKOFF_BASE_SECONDS = 30;
-const BACKOFF_MAX_SECONDS = 300;
 
 // APNs 400 reasons that genuinely mean a dead token. All other 400 reasons
 // (BadTopic, PayloadEmpty, …) reflect server bugs and must NOT delete the token.
@@ -70,8 +70,6 @@ interface OutboxRow {
     visible_body_key: string | null;
     visible_loc_args: unknown[] | null;
     attempts: number;
-    dispatched_at: string | null;
-    failed_at: string | null;
 }
 
 Deno.serve(async (req) => {
@@ -79,22 +77,12 @@ Deno.serve(async (req) => {
         return json({ error: "forbidden" }, 403);
     }
     try {
-        const body = await req.json().catch(() => null) as { outbox_ids?: unknown } | null;
-        if (!body || !Array.isArray(body.outbox_ids)) {
-            return json({ error: "outbox_ids required (array of positive integers)" }, 400);
-        }
-        if (body.outbox_ids.length > MAX_OUTBOX_IDS) {
-            return json({ error: `outbox_ids length exceeds ${MAX_OUTBOX_IDS}` }, 400);
-        }
-
-        const ids = body.outbox_ids.filter(
-            (id): id is number => typeof id === "number" && Number.isInteger(id) && id > 0,
-        );
-        if (ids.length === 0) return json({ error: "no valid outbox_ids" }, 400);
+        const { data: claimed, error: claimErr } = await admin.rpc("claim_push_outbox", { p_limit: BATCH_SIZE });
+        if (claimErr) throw new Error(`outbox claim failed: ${claimErr.message}`);
 
         const results = [];
-        for (const id of ids) {
-            results.push(await processOutboxId(id));
+        for (const row of (claimed ?? []) as OutboxRow[]) {
+            results.push(await processOutboxRow(row));
         }
         return json({ ok: true, results }, 200);
     } catch (err) {
@@ -104,28 +92,13 @@ Deno.serve(async (req) => {
     }
 });
 
-async function processOutboxId(outboxId: number) {
-    const { data: row, error: rowErr } = await admin.from("push_outbox")
-        .select("id, recipient_user_id, channel, kinds, visible_title_key, visible_body_key, visible_loc_args, attempts, dispatched_at, failed_at")
-        .eq("id", outboxId)
-        .maybeSingle();
-
-    if (rowErr) throw new Error(`outbox load failed: ${rowErr.message}`);
-    if (!row) return { outbox_id: outboxId, status: "skipped" };
-
-    const typed = row as OutboxRow;
-    // A settled row is never sent again, whoever names it.
-    if (typed.dispatched_at !== null || typed.failed_at !== null) return { outbox_id: outboxId, status: "skipped" };
-
-    if (typed.attempts >= MAX_ATTEMPTS) {
+async function processOutboxRow(typed: OutboxRow) {
+    const outboxId = typed.id;
+    // attempts already counts this claim.
+    if (typed.attempts > MAX_ATTEMPTS) {
         await markFailed(outboxId, `max attempts (${MAX_ATTEMPTS}) reached`);
         return { outbox_id: outboxId, status: "failed" };
     }
-
-    // Pre-bump attempts + next_attempt_at BEFORE sending. If this invocation crashes
-    // mid-send (or the runtime is killed), the row won't be re-drained until the
-    // backoff window elapses — that is what stops a poison row from hot-looping.
-    await bumpAttempt(outboxId, typed.attempts);
 
     const { data: tokens, error: tokErr } = await admin.from("device_tokens")
         .select("token, environment")
@@ -182,7 +155,7 @@ async function processOutboxId(outboxId: number) {
         return { outbox_id: outboxId, status: "dispatched", sent, errors };
     }
     if (shouldRetry) {
-        // next_attempt_at already bumped; just record the error.
+        // The claim already moved next_attempt_at; just record the error.
         await recordError(outboxId, errors.join(" | "));
         return { outbox_id: outboxId, status: "retry", errors };
     }
@@ -295,14 +268,6 @@ async function importApnsKey(): Promise<CryptoKey> {
 // =====================================================
 // push_outbox bookkeeping
 // =====================================================
-async function bumpAttempt(outboxId: number, currentAttempts: number): Promise<void> {
-    const backoff = Math.min(BACKOFF_MAX_SECONDS, BACKOFF_BASE_SECONDS * Math.pow(2, currentAttempts));
-    await admin.from("push_outbox").update({
-        attempts: currentAttempts + 1,
-        next_attempt_at: new Date(Date.now() + backoff * 1000).toISOString(),
-    }).eq("id", outboxId);
-}
-
 async function markDispatched(outboxId: number): Promise<void> {
     await admin.from("push_outbox").update({ dispatched_at: new Date().toISOString() }).eq("id", outboxId);
 }

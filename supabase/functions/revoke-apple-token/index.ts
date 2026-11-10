@@ -5,12 +5,13 @@
 // app never holds one — so right before deletion the client asks Apple for a fresh
 // authorizationCode (valid ~5 minutes, single use) and sends it here. This function:
 //   1. verifies the caller's Supabase JWT (deployed WITH JWT verification),
-//   2. exchanges the code for a refresh token (POST /auth/token) using an ES256
+//   2. runs delete_my_account() as the caller,
+//   3. exchanges the code for a refresh token (POST /auth/token) using an ES256
 //      client_secret signed with the Sign in with Apple key,
-//   3. revokes it (POST /auth/revoke),
-//   4. runs delete_my_account() as the caller.
-// A failed revoke is logged and the deletion still runs: the user asked to be deleted,
-// and Apple's side cannot be retried without a new code.
+//   4. revokes it (POST /auth/revoke).
+// Delete first: revoking before a delete that then fails leaves a live account whose Apple
+// credential is gone, and the app's next activation signs it out. A failed revoke after the
+// delete is only logged — Apple's side cannot be retried without a new code.
 //
 // Secrets (supabase secrets set …):
 //   APPLE_TEAM_ID     — Apple Developer Team ID
@@ -54,15 +55,6 @@ Deno.serve(async (req) => {
     const body = await req.json().catch(() => null) as { authorization_code?: unknown } | null;
     const code = typeof body?.authorization_code === "string" ? body.authorization_code : null;
 
-    let revoked = false;
-    if (code) {
-        try {
-            revoked = await revokeAppleToken(code);
-        } catch (error) {
-            console.error("apple_revoke_failed", { error: error instanceof Error ? error.message : String(error) });
-        }
-    }
-
     // As the caller, so delete_my_account's auth.uid() is this user and no one else.
     const asUser = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
         auth: { persistSession: false },
@@ -71,7 +63,16 @@ Deno.serve(async (req) => {
     const { error: deleteError } = await asUser.rpc("delete_my_account");
     if (deleteError) {
         console.error("delete_failed", { error: deleteError.message });
-        return json({ error: "delete_failed", revoked }, 500);
+        return json({ error: "delete_failed" }, 500);
+    }
+
+    let revoked = false;
+    if (code) {
+        try {
+            revoked = await revokeAppleToken(code);
+        } catch (error) {
+            console.error("apple_revoke_failed", { error: error instanceof Error ? error.message : String(error) });
+        }
     }
 
     return json({ ok: true, revoked });

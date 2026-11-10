@@ -67,7 +67,7 @@ Deno.serve(async (req) => {
   // claim_storage_purge first drops paths rewritten after they were queued: the same
   // path can hold a new, live file by now.
   const { data: queued, error: queueError } = await admin
-    .rpc("claim_storage_purge", { p_limit: QUEUE_BATCH });
+    .rpc("claim_storage_purge", { p_limit: QUEUE_BATCH, p_dry_run: dryRun });
 
   if (queueError) {
     console.error("purge-storage: queue read failed", queueError.message);

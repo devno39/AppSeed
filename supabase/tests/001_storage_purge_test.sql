@@ -23,6 +23,12 @@ insert into public.storage_purge_queue (path, enqueued_at) values
     ('user_files/test-purge/stale.png',     now() - interval '1 hour'),
     ('user_files/test-purge/gone.png',      now() - interval '1 hour');
 
+insert into t values (12, 'dry run lists what a claim would', '2',
+    (select count(*) from public.claim_storage_purge(500, true) where path like 'user_files/test-purge/%')::text);
+
+insert into t values (13, 'dry run leaves the queue alone', '1',
+    (select count(*) from public.storage_purge_queue where path = 'user_files/test-purge/rewritten.png')::text);
+
 create temp table claimed on commit drop as
     select * from public.claim_storage_purge(500) where path like 'user_files/test-purge/%';
 
@@ -91,7 +97,7 @@ insert into t values (11, 'removed picture queues every profile image', '2',
 -- Privileges — only service_role drives the queue
 -- =====================================================
 insert into t values (7, 'authenticated cannot claim', 'false',
-    has_function_privilege('authenticated', 'public.claim_storage_purge(integer)', 'execute')::text);
+    has_function_privilege('authenticated', 'public.claim_storage_purge(integer, boolean)', 'execute')::text);
 
 insert into t values (8, 'anon cannot finish', 'false',
     has_function_privilege('anon', 'public.finish_storage_purge(bigint[], timestamptz[])', 'execute')::text);

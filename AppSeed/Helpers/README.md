@@ -94,7 +94,8 @@ the session locally must set it too, or it is routed twice.
 a refresh token the app never holds, so `ProfileViewModel.deleteAccount()` first asks Apple
 again (`AppleSignInServiceProtocol.reauthorize`, a fresh single-use `authorizationCode`) and
 `deleteAccount(appleAuthorizationCode:)` sends it to the `revoke-apple-token` edge function,
-which exchanges, revokes and then runs `delete_my_account`. Cancelling the Apple sheet stops
+which runs `delete_my_account` and only then exchanges and revokes — a failed delete keeps
+the Apple link. Cancelling the Apple sheet stops
 the deletion; any other failure deletes without the revoke. Accounts without an Apple identity
 call the RPC directly.
 

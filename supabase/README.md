@@ -9,11 +9,11 @@ into the next app's own Supabase project, fill the env placeholders, and deploy.
 
 | Function | Role |
 |---|---|
-| `send-push/` | Push pipeline worker. Invoked by pg_cron with a batch of `push_outbox` row IDs: loads outbox rows + recipient device tokens, mints an APNs ES256 JWT (cached), builds channel-specific APNs payloads, fans out to APNs per token environment, prunes dead tokens. |
+| `send-push/` | Push pipeline worker. Invoked by pg_cron; claims its own batch of due `push_outbox` rows through `claim_push_outbox` (002 — `FOR UPDATE SKIP LOCKED` plus the attempt/backoff bump in one statement, so overlapping runs never send a row twice), loads recipient device tokens, mints an APNs ES256 JWT (cached), builds channel-specific APNs payloads, fans out to APNs per token environment, prunes dead tokens. |
 | `feedback/` | The only path between the app and the support channel. Holds the destination's credentials in env secrets, caps the body at 4KB and rate-limits per IP. Deploy with `--no-verify-jwt`: sign-in failures are worth receiving and happen before a session exists. |
 | `revenuecat-webhook/` | Subscription state → `users.is_premium` / `premium_until`. The event only names whom to refresh; the state comes from `GET /v1/subscribers/{id}` (events arrive out of order, `TRANSFER` has no `app_user_id`, lifetime has no expiry). Connects with the service-role key, which is what `006_premium.sql`'s guard trigger lets through. Shared secret in `REVENUECAT_AUTH_HEADER`. |
-| `revoke-apple-token/` | Account deletion for a Sign in with Apple account (Guideline 5.1.1(v)): verifies the caller's JWT, exchanges the fresh `authorization_code` the app sends for a refresh token with an ES256 `client_secret`, revokes it at `appleid.apple.com/auth/revoke`, then runs `delete_my_account()` as the caller. A failed revoke is logged and the deletion still runs. Deploy with JWT verification on. |
-| `purge-storage/` | Deletes storage objects the database marked as garbage (orphan scan + purge queue). SQL cannot delete storage objects; this function is that half. Scheduled by pg_cron, supports `{"dry_run": true}`. |
+| `revoke-apple-token/` | Account deletion for a Sign in with Apple account (Guideline 5.1.1(v)): verifies the caller's JWT, runs `delete_my_account()` as the caller, then exchanges the fresh `authorization_code` the app sends for a refresh token with an ES256 `client_secret` and revokes it at `appleid.apple.com/auth/revoke`. Delete first: a failed delete must leave the Apple link intact, or the next activation signs out an account that still exists. A failed revoke after the delete is only logged. Deploy with JWT verification on. |
+| `purge-storage/` | Deletes storage objects the database marked as garbage (orphan scan + purge queue). SQL cannot delete storage objects; this function is that half. Scheduled by pg_cron, supports `{"dry_run": true}`, which changes neither storage nor the queue. |
 
 Deploying an edge function change is mandatory before testing from iOS — local edits
 do nothing until deployed.
@@ -34,7 +34,8 @@ Set with `supabase secrets set NAME=value`; none of them live in the repo. `SUPA
 
 **Scheduled functions check `x-internal-secret`, not just the JWT.** The anon key ships inside the
 app, and the gateway's JWT check accepts it — so without the header anyone could re-send outbox
-rows or trigger a purge. `send-push` also refuses rows that are already dispatched or failed.
+rows or trigger a purge. Even then `send-push` only sends rows `claim_push_outbox` hands it: never a
+dispatched or failed row, never one still in backoff.
 
 ## Push pipeline — 4 hard rules
 
@@ -92,7 +93,7 @@ fallback) holds the UI until the app is actually foregrounded:
 | Template | Contents |
 |---|---|
 | `001_users.sql` | `public.users` mirror of `auth.users`, own-row RLS, `delete_my_account()`, `daily_activity` (one row per user per active UTC day) |
-| `002_device_tokens_outbox.sql` | Device tokens (with their APNs `environment`) + push outbox |
+| `002_device_tokens_outbox.sql` | Device tokens (with their APNs `environment`) + push outbox + `claim_push_outbox` (send-push's only way in) |
 | `003_app_config.sql` | Remote config table (readable signed out, no secrets), `admins` registry, `is_admin()`, admin-only writes |
 | `004_storage.sql` | Private bucket + owner-scoped storage RLS |
 | `005_storage_purge.sql` | Purge queue (claim/finish), orphan scan, cron wiring, `cron.job_run_details` retention |
