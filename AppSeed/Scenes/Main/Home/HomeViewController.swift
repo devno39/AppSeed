@@ -37,6 +37,9 @@ final class HomeViewController: BaseViewController<HomeViewModel, HomeRouter> {
         return label
     }()
 
+    // MARK: - Properties
+    private var hasShownPaywallPreview = false
+
     // MARK: - Prepare
     override func prepare() {
         super.prepare()
@@ -52,6 +55,11 @@ final class HomeViewController: BaseViewController<HomeViewModel, HomeRouter> {
         let hadSharedItem = PendingSharedItem.exists
         handleSharedItem()
         guard !hadSharedItem else { return }
+        if LaunchArgument.showPaywall.isEnabled, !hasShownPaywallPreview {
+            hasShownPaywallPreview = true
+            router?.presentPaywall()
+            return
+        }
         LaunchPromptManager.shared.presentNextIfPossible()
     }
 
@@ -137,11 +145,14 @@ final class HomeViewController: BaseViewController<HomeViewModel, HomeRouter> {
 
     private func presentReviewPrompt(onDismiss: @escaping EmptyClosure) {
         ReviewPromptManager.markShown()
+        AnalyticsHelper.reviewPrompt(.shown)
         router?.presentReviewPromptSheet(
             onYes: {
+                AnalyticsHelper.reviewPrompt(.yes)
                 ReviewPromptManager.requestAppleReview()
             },
             onLater: { [weak self] in
+                AnalyticsHelper.reviewPrompt(.later)
                 self?.router?.presentFeedbackSheet()
             },
             onDismiss: onDismiss

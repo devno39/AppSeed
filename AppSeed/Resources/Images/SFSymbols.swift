@@ -34,6 +34,7 @@ enum Symbols: String, Symbolable {
     case bubble_left_fill
     case star_fill
     case checkmark_seal_fill
+    case exclamationmark_triangle_fill
 
     // MARK: - Misc
     case calendar

@@ -90,7 +90,7 @@ private extension RequestGPT {
         let more = ""
 
         switch plan {
-        case .free, .monthly, .yearly:
+        case .free, .monthly, .yearly, .lifetime:
             return """
             \(languageNote)
             \(more)

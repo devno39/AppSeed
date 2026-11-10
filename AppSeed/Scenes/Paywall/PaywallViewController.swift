@@ -151,6 +151,10 @@ final class PaywallViewController: BaseViewController<PaywallViewModel, PaywallR
         viewModel?.onPricesLoaded = { [weak self] in
             self?.configurePlans()
         }
+
+        viewModel?.onTrialEligibilityResolved = { [weak self] in
+            self?.configurePlans()
+        }
     }
 
     // MARK: - Features
@@ -176,15 +180,22 @@ final class PaywallViewController: BaseViewController<PaywallViewModel, PaywallR
         yearlyCard.configure(
             title: PaywallLocalizable.plan_yearly,
             price: viewModel?.yearlyPrice.isEmpty == false ? viewModel!.yearlyPrice : "—",
-            period: PaywallLocalizable.plan_per_year,
+            period: viewModel?.yearlyCaption ?? PaywallLocalizable.plan_per_year,
             badge: viewModel?.yearlyDiscountBadge ?? PaywallLocalizable.plan_popular
         )
+        updateCTAButton()
     }
 
     private func selectPlan(_ plan: UserPlan) {
         selectedPlan = plan
         monthlyCard.setSelected(plan == .monthly)
         yearlyCard.setSelected(plan == .yearly)
+        updateCTAButton()
+    }
+
+    private func updateCTAButton() {
+        ctaButton.isEnabled = viewModel?.hasPrices == true
+        ctaButton.setTitle(viewModel?.ctaTitle(for: selectedPlan), for: .normal)
     }
 
     // MARK: - Actions
@@ -196,18 +207,47 @@ final class PaywallViewController: BaseViewController<PaywallViewModel, PaywallR
     }
 
     @objc private func ctaTapped() {
-        ctaButton.showLoading()
-        viewModel?.purchase(plan: selectedPlan) { [weak self] success in
-            self?.ctaButton.hideLoading()
-            if success { self?.showPurchaseSuccess() }
+        setRequestInFlight(true)
+        viewModel?.purchase(plan: selectedPlan) { [weak self] outcome in
+            self?.handle(outcome)
         }
     }
 
     @objc private func restoreTapped() {
-        ctaButton.showLoading()
-        viewModel?.restore { [weak self] success in
-            self?.ctaButton.hideLoading()
-            if success { self?.showPurchaseSuccess() }
+        setRequestInFlight(true)
+        viewModel?.restore { [weak self] outcome in
+            self?.handle(outcome)
+        }
+    }
+
+    // A close mid-purchase would count as a dismissal; a plan picked mid-purchase would leave the
+    // CTA titled for the other plan.
+    private func setRequestInFlight(_ inFlight: Bool) {
+        if inFlight { ctaButton.showLoading() } else { ctaButton.hideLoading() }
+        closeButton.isEnabled = !inFlight
+        restoreButton.isEnabled = !inFlight
+        planStack.isUserInteractionEnabled = !inFlight
+    }
+
+    private func handle(_ outcome: IAPHelper.PurchaseOutcome) {
+        setRequestInFlight(false)
+        switch outcome {
+        case .success:
+            showPurchaseSuccess()
+        case .cancelled:
+            break
+        case .failed:
+            ToastHelper.show(icon: .exclamationmark_triangle_fill,
+                             title: PaywallLocalizable.purchase_failed_title,
+                             subtitle: PaywallLocalizable.purchase_failed_subtitle)
+        case .pending:
+            ToastHelper.show(icon: .exclamationmark_triangle_fill,
+                             title: PaywallLocalizable.purchase_pending_title,
+                             subtitle: PaywallLocalizable.purchase_pending_subtitle)
+        case .nothingToRestore:
+            ToastHelper.show(icon: .exclamationmark_triangle_fill,
+                             title: PaywallLocalizable.restore_nothing_title,
+                             subtitle: PaywallLocalizable.restore_nothing_subtitle)
         }
     }
 

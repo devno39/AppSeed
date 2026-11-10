@@ -108,7 +108,7 @@ rather than starting one.
 |---|---|
 | `LocationHelper` | Out. CoupleOS's version is welded to significant-location monitoring and partner sharing; write a generic one when an app needs location. |
 | Reachability / offline handling | Out. The Supabase SDK reconnects its own socket; anything beyond that is app-specific. |
-| Analytics event layer | Out. Firebase Analytics is linked but there is no typed event wrapper — event names are app-specific, so a template would have been speculative. |
+| Analytics event layer | In since 2026-11, narrowly. `AnalyticsHelper` carries two patterns that cost a release to learn: `flow_failed {flow, reason}` with the reason as an error code or case name (never a message), and one event *name* per funnel or review step, because GA shows a parameter only after it is registered as a custom dimension. The flows and steps are the seed's own (login, purchase, Apple sign-in, review ask); app events are added as cases. |
 | Debug / QA menu | Out. Useful, but not part of a seed's core. |
 | `PaperView` / `DrawingToolbar` | Out. A drawing engine is a product decision on its own. |
 | `CalendarMonthCell` | Out. The month grid was welded to domain rules. |
@@ -152,7 +152,8 @@ complete Sign in with Apple.
 
 `SUPABASE_URL` / `SUPABASE_ANON_KEY` (xcconfig), Terms and Privacy URLs
 (`Configuration`), the App Group id, `FeedbackHelper`'s endpoint and token, the
-APNs environment variables, `REVENUECAT_AUTH_HEADER`, `IAPHelper.apiKey`,
+APNs environment variables, `REVENUECAT_AUTH_HEADER`, `IAPHelper.apiKey`, the
+`premium` entitlement and the product ids in `UserPlan.productIds`,
 `SUPABASE_PROJECT_REF` (`Scripts/supabase_query.sh`), `APP_STORE_ID`
 (`UIApplication+Extension`), and `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHANNEL_ID`.
 

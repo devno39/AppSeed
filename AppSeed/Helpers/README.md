@@ -51,6 +51,8 @@ Helpers/
 ├── EmojiRenderer.swift         # emoji → outlined UIImage (cached); font metrics cannot size one
 ├── QRHelper.swift, DateHelper.swift, FormatHelper.swift, HapticHelper.swift
 ├── JsonCleaner.swift, TrackingHelper.swift
+├── AnalyticsHelper.swift       # flow_failed {flow, reason} + one event name per funnel / review step
+├── LaunchArgument.swift        # scheme switches (-ForcePro, -ShowPaywall, …), disabled in AppSeed-develop
 └── Logger.swift                # log(_:_:_:) → os.Logger (subsystem = bundle id, category = LogType); also in widget + NSE
 ```
 
@@ -151,7 +153,32 @@ because the extension target cannot see app-target code — keep it in sync with
 
 `IAPHelper.shared` — `configure()` at launch, then `getOfferings()`, `purchase(package:)`,
 `restorePurchases()`, `isPremium` → `UserPlan`. `StoreKitConfig.storekit` is the local
-simulator config. `apiKey` is a placeholder; fill it before shipping.
+simulator config. `apiKey`, the entitlement name and the product ids in `UserPlan.productIds`
+are placeholders; fill them before shipping. One plan can list several products (a
+discounted twin of the yearly product grants the same plan).
+
+Purchase and restore answer a `PurchaseOutcome`, not a `Bool` — a bare false left every
+failure silent. The paywall toasts each one:
+
+- **`.cancelled`** — nothing; the user said no.
+- **`.pending`** — Ask to Buy and SCA come back as an *error* (`paymentPendingError`), but
+  the payment is waiting, not failed. A purchase that succeeds with the entitlement still
+  inactive lands here too: Restore picks it up.
+- **`.failed`** / **`.nothingToRestore`** — say so, instead of a spinner that just stops.
+- While a request runs the paywall locks Close, Restore and the plan cards: a close
+  mid-purchase would count as a dismissal, a plan switch would retitle the CTA.
+
+**Trials are promised only on `.eligible`.** An intro offer is granted once per
+subscription group, so a returning subscriber is charged at once.
+`isEligibleForIntroOffer(product:)` treats `.unknown` as no — the paywall shows the plain
+price first and switches to the trial copy when StoreKit confirms. The trial length comes
+from the product (`SubscriptionPeriod.days`), not from copy.
+
+`configure()` logs at `.warn` outside DEBUG and turns on Apple Ads (AdServices) token
+collection, so RevenueCat can tie a purchase to the campaign and keyword that brought the
+install. `storefrontCountryCode` (alpha-3, nil until StoreKit reports it) and
+`setPaywallDeclineReason(_:)` (a RevenueCat customer attribute) feed the decline survey
+below. `-ForcePro` / `-ForceFree` pin `isPremium` from the scheme; Free wins if both are on.
 
 The premium state is a small state machine, and each part of it exists because of a
 failure mode:
