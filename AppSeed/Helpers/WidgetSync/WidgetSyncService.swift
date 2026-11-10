@@ -15,8 +15,10 @@ final class WidgetSyncService {
     private var handlers: [WidgetSyncKind: WidgetSyncHandler.Type] = [:]
     private var inFlight: Set<WidgetSyncKind> = []
     // A sync requested while the same kind is in flight was silently dropped — remember it
-    // and rerun on release so the freshest state always lands.
-    private var pendingResync: [WidgetSyncKind: SyncReason] = [:]
+    // and rerun on release so the freshest state always lands. Turned-away callers wait for the rerun.
+    private var pendingResync: [WidgetSyncKind: (reason: SyncReason, waiters: [(SyncResult) -> Void])] = [:]
+    // Bumped per run; a run that timed out writes only if no newer one has started since.
+    private var generations: [WidgetSyncKind: Int] = [:]
     private let lock = NSLock()
 
     private var appearanceSubscribed = false
@@ -97,12 +99,32 @@ final class WidgetSyncService {
             let resultsLock = NSLock()
             var results: [WidgetSyncKind: SyncResult] = [:]
 
+            // A turned-away caller waits for the rerun, but no longer than an expensive handler may take.
+            let recordRerun: (WidgetSyncKind) -> (SyncResult) -> Void = { kind in
+                var isRecorded = false
+                let recordedLock = NSLock()
+                let record: (SyncResult) -> Void = { result in
+                    recordedLock.lock()
+                    defer { recordedLock.unlock() }
+                    guard !isRecorded else { return }
+                    isRecorded = true
+                    resultsLock.lock()
+                    results[kind] = result
+                    resultsLock.unlock()
+                    group.leave()
+                }
+                DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + expensiveTimeout) {
+                    record(.skipped(reason: "rerun wait timeout (\(Int(expensiveTimeout))s)"))
+                }
+                return record
+            }
+
             // Cheap kinds — parallel, no timeout
             for (kind, handlerType) in cheap {
-                if !self.claimInFlight(kind, reason: context.reason) {
+                group.enter()
+                guard self.claimInFlight(kind, reason: context.reason, waiter: { recordRerun(kind) }) != nil else {
                     continue
                 }
-                group.enter()
                 handlerType.sync(context: context, timeout: nil) { [weak self] result in
                     self?.releaseInFlight(kind)
                     resultsLock.lock()
@@ -114,10 +136,10 @@ final class WidgetSyncService {
 
             // Expensive kinds — parallel but with timeout guard
             for (kind, handlerType) in expensive {
-                if !self.claimInFlight(kind, reason: context.reason) {
+                group.enter()
+                guard let generation = self.claimInFlight(kind, reason: context.reason, waiter: { recordRerun(kind) }) else {
                     continue
                 }
-                group.enter()
                 var completed = false
                 let completedLock = NSLock()
 
@@ -137,7 +159,11 @@ final class WidgetSyncService {
                     fireOnce(.skipped(reason: "expensive handler timeout (\(Int(expensiveTimeout))s)"))
                 }
 
-                handlerType.sync(context: context, timeout: expensiveTimeout) { result in
+                var handlerContext = context
+                handlerContext.isSuperseded = { [weak self] in
+                    self?.isSuperseded(kind, generation: generation) ?? true
+                }
+                handlerType.sync(context: handlerContext, timeout: expensiveTimeout) { result in
                     fireOnce(result)
                 }
             }
@@ -159,15 +185,25 @@ final class WidgetSyncService {
     }
 
     // MARK: - Reentrancy
-    private func claimInFlight(_ kind: WidgetSyncKind, reason: SyncReason) -> Bool {
+    // The run's generation, or nil when the kind is in flight and the caller was turned away.
+    // `waiter` is made only for a turned-away caller: making it starts that caller's wait.
+    private func claimInFlight(_ kind: WidgetSyncKind, reason: SyncReason, waiter: () -> (SyncResult) -> Void) -> Int? {
         lock.lock()
         defer { lock.unlock() }
         if inFlight.contains(kind) {
-            pendingResync[kind] = reason
-            return false
+            pendingResync[kind] = (reason, (pendingResync[kind]?.waiters ?? []) + [waiter()])
+            return nil
         }
         inFlight.insert(kind)
-        return true
+        let generation = (generations[kind] ?? 0) + 1
+        generations[kind] = generation
+        return generation
+    }
+
+    private func isSuperseded(_ kind: WidgetSyncKind, generation: Int) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return generations[kind] != generation
     }
 
     private func releaseInFlight(_ kind: WidgetSyncKind) {
@@ -177,7 +213,9 @@ final class WidgetSyncService {
         lock.unlock()
         if let pending {
             DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-                self?.sync(kinds: [kind], reason: pending)
+                self?.sync(kinds: [kind], reason: pending.reason) { result in
+                    pending.waiters.forEach { $0(result) }
+                }
             }
         }
     }

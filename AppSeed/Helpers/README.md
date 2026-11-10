@@ -156,6 +156,15 @@ Widgets can't subscribe to realtime — they read snapshots the app writes.
 - `WidgetSyncService` runs per-kind `WidgetSyncHandler`s with a `WidgetSyncContext`; each
   handler builds its widget's snapshot and reloads its timeline. New widget = new
   `WidgetSyncKind` + handler. See `AppSeedWidgets/README.md`.
+- Coalescing: a kind already in flight turns callers away, but each keeps its completion — it
+  waits for the rerun (`pendingResync` waiters, same timeout as an expensive handler). Every
+  run of a kind gets a generation; `WidgetSyncContext.isSuperseded()` turns true once a newer
+  run started. An expensive handler checks it right before writing, so a run that timed out
+  cannot land over a newer one.
+- Each `AppGroupStorage.WidgetKind` has its own `freshnessTTL` (default 7 days). A widget whose
+  content rarely changes needs a longer window, or it empties while the app sits unopened.
+  A metadata-only write that must keep the current image passes `carryForwardImage: true`
+  (`currentImageURL(kind:)` is cloned into the new vintage).
 
 ## Push
 

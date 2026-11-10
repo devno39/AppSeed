@@ -78,7 +78,7 @@ struct DemoWidgetView: View {
                 }
             }
         }
-        .containerBackground(for: .widget) {
+        .widgetBackground {
             // Lock screen renders in a vibrant mode that flattens colour — anything but a
             // clear background reads as a grey block there.
             isAccessory ? AnyView(Color.clear) : AnyView(WidgetColors.backgroundSecondary)
@@ -89,7 +89,7 @@ struct DemoWidgetView: View {
     // MARK: - Accessory (Lock Screen)
 
     // Vibrant rendering ignores tint, so accessory views carry shape and text only.
-    // Premium-gated widgets render LockedAccessoryWidgetView here instead.
+    // Premium-gated widgets render LockedAccessoryWidgetView(title:) here instead.
     private func accessoryView(_ m: DemoWidgetMetadata) -> some View {
         Group {
             if family == .accessoryRectangular {

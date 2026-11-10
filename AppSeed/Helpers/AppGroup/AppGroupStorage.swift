@@ -20,6 +20,13 @@ enum AppGroupStorage {
     enum WidgetKind: String, CaseIterable {
         case demo
 
+        // A fixed week empties a widget whose content rarely changes; such a kind gets a longer window.
+        var freshnessTTL: TimeInterval {
+            switch self {
+            case .demo: return AppGroupStorage.freshnessTTL
+            }
+        }
+
         var filePrefix: String { "widget" }
     }
 
@@ -129,9 +136,22 @@ enum AppGroupStorage {
         directory(for: kind)?.appendingPathComponent("current.txt", isDirectory: false)
     }
 
+    static func currentImageURL(kind: WidgetKind) -> URL? {
+        guard let dir = directory(for: kind),
+              let pointer = pointerURL(for: kind),
+              let pointerData = try? Data(contentsOf: pointer),
+              let rawUUID = String(data: pointerData, encoding: .utf8)?
+                .trimmingCharacters(in: .whitespacesAndNewlines),
+              !rawUUID.isEmpty else { return nil }
+
+        let pngURL = dir.appendingPathComponent("\(kind.filePrefix)_\(rawUUID).png", isDirectory: false)
+        return FileManager.default.fileExists(atPath: pngURL.path) ? pngURL : nil
+    }
+
     // MARK: - Write
 
-    static func write(kind: WidgetKind, jsonData: Data, imageData: Data?, scopeId: String, sessionNonce: String, completion: (() -> Void)? = nil) {
+    // `carryForwardImage`: a metadata-only write keeps the current png instead of leaving the new vintage without one.
+    static func write(kind: WidgetKind, jsonData: Data, imageData: Data?, scopeId: String, sessionNonce: String, carryForwardImage: Bool = false, completion: (() -> Void)? = nil) {
         writeQueue.async {
             // A sync in flight at logout/scope-change completes after the wipe — drop writes whose scope is gone.
             guard scopeId == currentScopeId, let dir = directory(for: kind) else {
@@ -149,6 +169,12 @@ enum AppGroupStorage {
                     let pngURL = dir.appendingPathComponent("\(prefix)_\(vintageId).png", isDirectory: false)
                     try imageData.write(to: pngURL, options: .atomic)
                     excludeFromBackup(pngURL)
+                } else if carryForwardImage, let existing = currentImageURL(kind: kind) {
+                    // Its own try?: the source can be pruned between the existence check and the copy, and that must cost the image, not the write.
+                    let pngURL = dir.appendingPathComponent("\(prefix)_\(vintageId).png", isDirectory: false)
+                    if (try? FileManager.default.copyItem(at: existing, to: pngURL)) != nil {
+                        excludeFromBackup(pngURL)
+                    }
                 }
 
                 let jsonURL = dir.appendingPathComponent("\(prefix)_\(vintageId).json", isDirectory: false)
@@ -248,7 +274,7 @@ enum AppGroupStorage {
             return .sessionExpired
         }
 
-        if Date().timeIntervalSince(common.updatedAt) > freshnessTTL {
+        if Date().timeIntervalSince(common.updatedAt) > kind.freshnessTTL {
             return .stale
         }
 
@@ -301,7 +327,7 @@ enum AppGroupStorage {
             return .sessionExpired
         }
 
-        if Date().timeIntervalSince(common.updatedAt) > freshnessTTL {
+        if Date().timeIntervalSince(common.updatedAt) > kind.freshnessTTL {
             return .stale
         }
 
