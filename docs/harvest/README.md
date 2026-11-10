@@ -60,7 +60,8 @@ already the generic form and these only add CoupleOS's own prefixes to it.
 is free of the location-domain welding), `ReviewPromptManager` (`milestone`, not `pair`),
 `SupabaseAppConfigHelper` (`select("key,value")`, which survives the table growing a
 non-text column), `AvatarView` (`placeholder`, not `egg`), `WidgetSyncService`,
-`DateHelper`, `KeychainHelper`, `PushNotificationManager`, `HudView`. The de-domaining
+`DateHelper`, `KeychainHelper`, `PushNotificationManager`, `HudView` (its glass look came
+over later; its accent tint stayed). The de-domaining
 done during the harvest is the reason — do not sync these back.
 
 Considered and left behind: the background-location stack (`067`, cheap/expensive write
