@@ -26,7 +26,8 @@ Base/
 ### BaseViewController
 Generic over `ViewModel` and `Router` (init sets `router?.viewController = self`). Provides
 an optional scroll+stack container (`isScrollable`), automatic keyboard handling (sheets
-override `adjustsScrollForKeyboard = false`), and an init order of `bindViewModel()` → `draw()`.
+override `adjustsScrollForKeyboard = false`; that skips the scroll inset only, `keyboardWillShow`/`Hide`
+still fire), and an init order of `bindViewModel()` → `draw()`.
 
 ```swift
 final class MyViewController: BaseViewController<MyViewModel, MyRouter> {
@@ -92,7 +93,7 @@ Building blocks for form sheets — all titled, pre-fill aware:
 ## Controllers & Transitions
 
 - `BaseNavigationController` / `BaseTabbarController` — nav and tab bar bases. On push, `NoMenuBarButtonItem` disables the back button's long-press history menu app-wide (overriding the `menu` setter is the only reliable route, since the system rebuilds it).
-- `ZoomTransition` (`ZoomTransitionDelegate`) — zoom present/dismiss transition. `targetCornerRadius` is the radius the snapshot animates to (and `masksToBounds` is what makes it visible); `dismissSnapshot` supplies a view carrying its own shape, so shrinking a rounded card does not stretch baked pixels.
+- `ZoomTransition` (`ZoomTransitionDelegate`) — zoom present/dismiss transition. `targetCornerRadius` is the radius the snapshot animates to (and `masksToBounds` is what makes it visible); `dismissSnapshot` supplies a view carrying its own shape, so shrinking a rounded card does not stretch baked pixels; `currentSourceFrame` returns where the source sits *now*, so a fold or a turn while presented does not send the dismiss to a stale frame.
 
 ## Base UI components (`UI/`)
 
@@ -101,7 +102,7 @@ Building blocks for form sheets — all titled, pre-fill aware:
 - **TextField:** `BaseTextField` (palette-colored cursor), `EmojiTextField` (emoji-only input), `PillSearchField`
 - **ImageView:** `BaseImageView`, `CircleImageView`, `CorneredImageView`, `CropImageView`
 - **TableView:** `BaseTableView`, `BaseTableViewCell`, `BaseSectionHeaderView`, `EmptyTVCell`, `LargeTitleSectionHeader`
-- **CollectionView:** `BaseCollectionView`, `BaseCollectionViewCell`, `PhotoViewerCell`, `PagedCarouselView` + `CarouselPageCell` (paged carousel with page control; pages come from a provider closure and are cached, so page state survives scrolling)
+- **CollectionView:** `BaseCollectionView`, `BaseCollectionViewCell`, `ResizingFlowLayout` (asks the delegate for item sizes again when the collection resizes — a fold or a turn; see `docs/patterns/duo-layout.md`), `PhotoViewerCell`, `PagedCarouselView` + `CarouselPageCell` (paged carousel with page control; pages come from a provider closure and are cached, so page state survives scrolling)
 - **UIView:** `AvatarView` (placeholder + photo, tappable), `PalettePickerView` (horizontal accent picker), `ConfettiView`, `HudView` (LoadingHelper overlay), `RingProgressView` (parametric progress ring), `TooltipBubbleView`, `ExpandableAddField`, `LockedOverlay` (premium gate), `ProBadgeView` (rotated PRO stamp; `filled: true` puts a plate behind it for full-bleed hosts, `onTap` makes it a paywall entry point), `PaperBackgroundView`, `FloatingWidgetView`, `StatusBubbleView` (pill + tail pointing at any anchor view), `WhatsNewView` (emoji-bulleted release notes; drops into a BottomSheet as its `customView`)
 - `ReusableView` protocol — reuse by `static identifier` (file `ReuseableView.swift`)
 

@@ -22,6 +22,8 @@ final class ZoomTransitionDelegate: NSObject, UIViewControllerTransitioningDeleg
     // nil → snapshot the presented view. A caller with a shape of its own supplies a view
     // carrying it as layer properties, so the shrink does not stretch baked pixels.
     let dismissSnapshotProvider: (() -> UIView?)?
+    // nil, or nil returned → back to `sourceFrame`. A fold or a turn while presented moves the source.
+    let currentSourceFrameProvider: (() -> CGRect?)?
 
     init(
         sourceFrame: CGRect,
@@ -32,7 +34,8 @@ final class ZoomTransitionDelegate: NSObject, UIViewControllerTransitioningDeleg
         targetFrame: @escaping (CGSize, UIView) -> CGRect,
         enableDismiss: Bool = false,
         contentFrame: ((UIView) -> CGRect)? = nil,
-        dismissSnapshot: (() -> UIView?)? = nil
+        dismissSnapshot: (() -> UIView?)? = nil,
+        currentSourceFrame: (() -> CGRect?)? = nil
     ) {
         self.sourceFrame = sourceFrame
         self.sourceSnapshot = sourceSnapshot
@@ -43,6 +46,7 @@ final class ZoomTransitionDelegate: NSObject, UIViewControllerTransitioningDeleg
         self.dismissEnabled = enableDismiss
         self.contentFrameProvider = contentFrame
         self.dismissSnapshotProvider = dismissSnapshot
+        self.currentSourceFrameProvider = currentSourceFrame
         super.init()
     }
 
@@ -60,7 +64,7 @@ final class ZoomTransitionDelegate: NSObject, UIViewControllerTransitioningDeleg
     func animationController(forDismissed dismissed: UIViewController) -> UIViewControllerAnimatedTransitioning? {
         guard dismissEnabled else { return nil }
         return ZoomDismissAnimator(
-            destinationFrame: sourceFrame,
+            destinationFrame: { [sourceFrame, currentSourceFrameProvider] in currentSourceFrameProvider?() ?? sourceFrame },
             destinationCornerRadius: sourceCornerRadius,
             startCornerRadius: targetCornerRadius,
             backgroundColor: backgroundColor,
@@ -193,7 +197,7 @@ final class ZoomPresentAnimator: NSObject, UIViewControllerAnimatedTransitioning
 // MARK: - Dismiss Animator
 final class ZoomDismissAnimator: NSObject, UIViewControllerAnimatedTransitioning {
 
-    private let destinationFrame: CGRect
+    private let destinationFrame: () -> CGRect
     private let destinationCornerRadius: CGFloat
     private let startCornerRadius: CGFloat
     private let backgroundColor: UIColor
@@ -201,7 +205,7 @@ final class ZoomDismissAnimator: NSObject, UIViewControllerAnimatedTransitioning
     private let snapshotProvider: (() -> UIView?)?
 
     init(
-        destinationFrame: CGRect,
+        destinationFrame: @escaping () -> CGRect,
         destinationCornerRadius: CGFloat,
         startCornerRadius: CGFloat = 12,
         backgroundColor: UIColor,
@@ -231,9 +235,14 @@ final class ZoomDismissAnimator: NSObject, UIViewControllerAnimatedTransitioning
 
         // For .fullScreen, the presenting VC's view was removed on present —
         // re-add it so it's visible behind the dismiss animation.
-        if let toView = transitionContext.view(forKey: .to) {
+        // Sized and laid out for the window as it is now, so the source is measured where it now sits.
+        if let toView = transitionContext.view(forKey: .to), let toVC = transitionContext.viewController(forKey: .to) {
             container.insertSubview(toView, at: 0)
+            let finalFrame = transitionContext.finalFrame(for: toVC)
+            if !finalFrame.isEmpty { toView.frame = finalFrame }
+            toView.layoutIfNeeded()
         }
+        let destination = destinationFrame()
 
         // Determine content area to animate
         let contentFrame = contentFrameProvider?(fromView) ?? fromView.frame
@@ -275,7 +284,7 @@ final class ZoomDismissAnimator: NSObject, UIViewControllerAnimatedTransitioning
             initialSpringVelocity: 0.3,
             options: .curveEaseInOut
         ) {
-            snapshot.frame = self.destinationFrame
+            snapshot.frame = destination
             snapshot.layer.cornerRadius = self.destinationCornerRadius
             backgroundView.alpha = 0
         } completion: { _ in

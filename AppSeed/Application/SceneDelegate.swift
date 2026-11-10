@@ -86,7 +86,8 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
             with: window,
             duration: 0.5,
             options: .transitionCrossDissolve,
-            animations: { window.rootViewController = viewController },
+            // Inside the dissolve the new root's first layout would animate from a zero frame.
+            animations: { UIView.performWithoutAnimation { window.rootViewController = viewController } },
             completion: { _ in
                 // Drain a pending deep link once the tab bar is root; splash → login
                 // swaps preserve the URL until then.

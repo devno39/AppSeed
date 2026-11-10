@@ -146,6 +146,10 @@ final class CropImageView: UIView {
 
     // Order matters — contentSize → minMax → zoomScale → contentOffset; UIScrollView clamps offset synchronously.
     private func applyImageAndZoom(_ image: UIImage, in boundsSize: CGSize) {
+        // A resize lands here again; a frame set under the old zoom's transform would be scaled by it.
+        scrollView.minimumZoomScale = 1
+        scrollView.maximumZoomScale = 1
+        scrollView.zoomScale = 1
         imageView.image = image
         imageView.frame = CGRect(origin: .zero, size: image.size)
         scrollView.contentSize = image.size

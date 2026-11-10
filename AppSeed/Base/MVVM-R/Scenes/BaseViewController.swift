@@ -133,11 +133,11 @@ class BaseViewController<V: BaseViewModelProtocol, R: BaseRouterProtocol>: UIVie
 
     @objc private func baseKeyboardWillShow(_ notification: Notification) {
         isKeyboardVisible = true
-        guard adjustsScrollForKeyboard,
-              let frame = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
+        guard let frame = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
         let keyboardHeight = frame.height
 
-        if let scrollView = keyboardAdjustableScrollView {
+        // The flag opts out of the scroll inset only; a screen that follows the keyboard itself still hears of it.
+        if adjustsScrollForKeyboard, let scrollView = keyboardAdjustableScrollView {
             let bottomInset = keyboardHeight - view.safeAreaInsets.bottom
             scrollView.contentInset.bottom = bottomInset
             scrollView.verticalScrollIndicatorInsets.bottom = bottomInset
@@ -148,8 +148,7 @@ class BaseViewController<V: BaseViewModelProtocol, R: BaseRouterProtocol>: UIVie
 
     @objc private func baseKeyboardWillHide(_ notification: Notification) {
         isKeyboardVisible = false
-        guard adjustsScrollForKeyboard else { return }
-        if let scrollView = keyboardAdjustableScrollView {
+        if adjustsScrollForKeyboard, let scrollView = keyboardAdjustableScrollView {
             scrollView.contentInset.bottom = 0
             scrollView.verticalScrollIndicatorInsets.bottom = 0
         }
