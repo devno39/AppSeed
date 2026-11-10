@@ -99,7 +99,8 @@ final class WidgetSyncService {
             let resultsLock = NSLock()
             var results: [WidgetSyncKind: SyncResult] = [:]
 
-            // A turned-away caller waits for the rerun, but no longer than an expensive handler may take.
+            // A turned-away caller waits for the run in flight and then the rerun, each up to an
+            // expensive handler's timeout. A silent push keeps its own 25 s ceiling.
             let recordRerun: (WidgetSyncKind) -> (SyncResult) -> Void = { kind in
                 var isRecorded = false
                 let recordedLock = NSLock()
@@ -113,8 +114,8 @@ final class WidgetSyncService {
                     resultsLock.unlock()
                     group.leave()
                 }
-                DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + expensiveTimeout) {
-                    record(.skipped(reason: "rerun wait timeout (\(Int(expensiveTimeout))s)"))
+                DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + 2 * expensiveTimeout) {
+                    record(.skipped(reason: "rerun wait timeout (\(Int(2 * expensiveTimeout))s)"))
                 }
                 return record
             }

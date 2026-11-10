@@ -129,7 +129,9 @@ class BottomSheetViewController<V: BottomSheetViewModelProtocol, R: BottomSheetR
     }
 
     // MARK: - Actions
+    // A second tap during the dismiss animation would run the handler and onDismiss again.
     @objc private func actionButtonTapped() {
+        guard !isBeingDismissed else { return }
         dismiss(animated: true, completion: viewModel?.button?.handler)
     }
 
@@ -141,7 +143,7 @@ class BottomSheetViewController<V: BottomSheetViewModelProtocol, R: BottomSheetR
     }
 
     private func actionViewTapped(_ action: BottomSheetAction) {
-        guard action.isEnabled else { return }
+        guard action.isEnabled, !isBeingDismissed else { return }
         if viewModel?.dismissesOnActionTap == true {
             dismiss(animated: true, completion: action.handler)
         } else {

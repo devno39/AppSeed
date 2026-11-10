@@ -173,7 +173,8 @@ Widgets can't subscribe to realtime — they read snapshots the app writes.
   handler builds its widget's snapshot and reloads its timeline. New widget = new
   `WidgetSyncKind` + handler. See `AppSeedWidgets/README.md`.
 - Coalescing: a kind already in flight turns callers away, but each keeps its completion — it
-  waits for the rerun (`pendingResync` waiters, same timeout as an expensive handler). Every
+  waits for the rerun (`pendingResync` waiters, twice an expensive handler's timeout: the run in
+  flight, then the rerun). Every
   run of a kind gets a generation; `WidgetSyncContext.isSuperseded()` turns true once a newer
   run started. An expensive handler checks it right before writing, so a run that timed out
   cannot land over a newer one.

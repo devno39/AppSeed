@@ -198,7 +198,7 @@ and follow with `supabase/tests/000_rls_baseline_test.sql` before trusting them.
 Everything behind the login screen is compile-verified only; the simulator cannot
 complete Sign in with Apple.
 
-The 2026-11-10 sync: Develop builds with the widget, NSE and share extension, 58 tests pass,
+The 2026-11-10 sync: Develop builds with the widget, NSE and share extension, 60 tests pass,
 SwiftLint is at zero, every edge function passes `deno check`, and every SQL template and test
 parses with libpg_query (pglast, plpgsql bodies included). **None of the SQL ran** — no local
 Postgres — so `tests/000`–`002` are written, not passed; they insert into `auth.users` and
