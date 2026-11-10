@@ -69,9 +69,12 @@ sign-out is dropped (see `docs/patterns/listener-generation-guard.md`).
 ### Sign-out and revoked credentials
 
 `signOut()` is the one sign-out sequence — device tokens go first (the RLS delete-own
-policy needs `auth.uid()`, which `signOut` clears), the server call must succeed before
-anything local is wiped, then the listener stops and review tracking resets. Scenes call
-it and handle their own UI.
+policy needs `auth.uid()`, which `signOut` clears), then the SDK sign-out, then
+`endSessionLocally()`: the listener stops, RevenueCat logs out, review tracking resets and the
+stored Apple user id goes. The SDK drops its local session *before* the `/logout` call, so a
+failure offline still ends the session — `signOut()` only throws when the SDK kept it. Remote
+sign-out and account deletion run the same `endSessionLocally()`. Scenes call it and handle
+their own UI.
 
 Apple can revoke a Sign in with Apple credential from iOS Settings while the app is
 closed; the Supabase session stays valid on its own, so nothing else notices. Two paths
@@ -86,9 +89,11 @@ session expired) reaches the app only as the SDK's `.signedOut` auth event — p
 launch. `observeAuthState()` (AppDelegate, from launch on) turns it into a full wipe and
 `.sessionDidEndRemotely`; `SceneDelegate` routes to Login unless Splash or Login is already
 on screen. This device's own sign-out emits the same event, so `isEndingSessionLocally`
-tells them apart: `signOut()` sets it (and clears it if the server call fails), Profile's
+tells them apart: `signOut()` sets it (and clears it when it throws), Profile's
 delete sets it around `deleteAccount`, `startListening()` clears it. A new path that ends
-the session locally must set it too, or it is routed twice.
+the session locally must set it too, or it is routed twice. The Apple revocation path checks it
+as well: deleting an Apple account revokes the credential, and iOS reports that while the
+deletion is still running.
 
 **Deleting an Apple account revokes its Apple token** (Guideline 5.1.1(v)). Apple revokes only
 a refresh token the app never holds, so `ProfileViewModel.deleteAccount()` first asks Apple

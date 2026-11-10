@@ -204,8 +204,8 @@ parses with libpg_query (pglast, plpgsql bodies included). **None of the SQL ran
 Postgres — so `tests/000`–`002` are written, not passed; they insert into `auth.users` and
 `storage.objects` directly, which a hosted project may restrict. Not observed at all: the StandBy
 and tinted/clear widget rendering, the APNs host switch against real tokens, the Apple revoke
-(it needs a device and a real `.p8`), and whether the revoke's own
-`credentialRevokedNotification` racing the deletion routes to Login once or twice.
+(it needs a device and a real `.p8`), and the revoke's own `credentialRevokedNotification`
+arriving mid-deletion (guarded by `isEndingSessionLocally`, not seen happen).
 
 ## Known placeholders
 

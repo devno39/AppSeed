@@ -140,7 +140,8 @@ final class SupabaseUserService: UserServiceProtocol {
                 } else {
                     try await client.rpc("delete_my_account").execute()
                 }
-                try await client.auth.signOut()
+                // The account is gone; a failed /logout only leaves a session the SDK already dropped.
+                try? await client.auth.signOut()
 
                 await MainActor.run { completion(nil) }
             } catch {

@@ -198,7 +198,7 @@ final class ProfileViewModel: BaseViewModel, ProfileViewModelProtocol {
                 return
             }
             // Local teardown only after the server confirmed — a failed RPC keeps the session intact.
-            UserSessionManager.shared.stopListening(wipeCache: true)
+            UserSessionManager.shared.endSessionLocally()
             self.deleteAccountSuccessClosure?()
         }
     }

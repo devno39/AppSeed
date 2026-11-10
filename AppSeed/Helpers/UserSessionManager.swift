@@ -112,8 +112,8 @@ final class UserSessionManager {
     }
 
     // MARK: - Sign Out
-    // Push tokens must go while auth.uid() still resolves, and the server call has to
-    // succeed before anything local is wiped — a half-wiped signed-in state is worse.
+    // Push tokens must go while auth.uid() still resolves. The SDK drops its session before the
+    // /logout call, so a network failure still ends the session: it is only kept when the SDK kept it.
     func signOut() async throws {
         isEndingSessionLocally = true
         if let userId = currentUser?.userId {
@@ -121,13 +121,21 @@ final class UserSessionManager {
         }
         do {
             try await userService.signOut()
+        } catch let error where userService.currentUserId == nil {
+            log(.warning, .supabase, "Sign-out call failed after the local session ended: \(error.localizedDescription)")
         } catch {
             isEndingSessionLocally = false
             throw error
         }
+        endSessionLocally()
+    }
+
+    // The one local teardown — sign-out, a remote sign-out and account deletion all end here.
+    func endSessionLocally() {
         stopListening(wipeCache: true)
         IAPHelper.shared.logOut()
         ReviewPromptManager.clearMilestoneTracking()
+        KeychainHelper.shared.delete(key: .appleUserId)
     }
 
     // MARK: - Remote Sign-Out
@@ -145,9 +153,7 @@ final class UserSessionManager {
     private func handleRemoteSignOut() {
         guard !isEndingSessionLocally else { return }
         log(.warning, .supabase, "Session ended remotely — back to login")
-        stopListening(wipeCache: true)
-        IAPHelper.shared.logOut()
-        ReviewPromptManager.clearMilestoneTracking()
+        endSessionLocally()
         NotificationCenter.default.post(name: .sessionDidEndRemotely, object: nil)
     }
 
@@ -168,8 +174,9 @@ final class UserSessionManager {
         terminateRevokedSession()
     }
 
+    // Deleting an Apple account revokes the credential itself; that deletion routes on its own.
     private func terminateRevokedSession() {
-        guard userService.currentUserId != nil else { return }
+        guard userService.currentUserId != nil, !isEndingSessionLocally else { return }
         log(.warning, .supabase, "Apple credential revoked — terminating session")
         KeychainHelper.shared.delete(key: .appleUserId)
 
