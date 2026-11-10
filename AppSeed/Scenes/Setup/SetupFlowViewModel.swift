@@ -54,12 +54,10 @@ final class SetupFlowViewModel: FormBottomSheetViewModel, SetupFlowViewModelProt
     // MARK: - Function
     func saveProfile() {
         guard let userId = userService.currentUserId else { return }
-        var fields: [String: Any] = [
-            "display_name": displayName.trimmingCharacters(in: .whitespaces)
+        let fields: [String: Any?] = [
+            "display_name": displayName.trimmingCharacters(in: .whitespaces),
+            "birth_date": birthDate
         ]
-        if let birthDate {
-            fields["birth_date"] = birthDate
-        }
         userService.updateProfile(userId: userId, fields: fields, completion: nil)
         ReviewPromptManager.recordMilestone()
     }

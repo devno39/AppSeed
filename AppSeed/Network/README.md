@@ -67,5 +67,11 @@ them only for generative features; otherwise they sit unused as a shelf.
 1. All response models are `Codable` with **optional** fields — treat the backend as untrusted.
 2. ViewModels accept the protocol, not the concrete type — Builders inject the implementation.
 3. Reads distinguish failure from absence — a transient error must never render as "data gone".
+   List reads return a `Result` (`getListResult`); there is no error → `[]` helper. A listener's
+   refetch that fails keeps what the screen shows (`SupabaseItemService.getItemsSkippingFailure`):
+   an empty list reads as "everything deleted" to whatever follows it (widgets, reminders).
 4. Realtime listeners are wrapped by `ListenerHandle`; store the handle on the owner and cancel on teardown.
 5. Adding a service → update this README in the same commit.
+6. Writes send every column, a nil one as `null` (`ItemModel.encode(to:)`,
+   `SupabaseUserService.json(from:)`): an upsert or update leaves an omitted key as it was, so a
+   cleared field survives on the server. Synthesized `Encodable` omits nil keys — write `encode(to:)`.

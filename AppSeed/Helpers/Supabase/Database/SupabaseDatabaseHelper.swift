@@ -49,15 +49,17 @@ struct SupabaseDatabaseHelper {
     }
 
     // MARK: - Insert / Upsert (Raw)
+    // ignoreDuplicates: insert only — an existing row is left exactly as it is.
     static func upsert(
         _ table: Table,
         data: [String: AnyJSON],
+        ignoreDuplicates: Bool = false,
         completion: AnyClosure<Error?>? = nil
     ) {
         Task {
             do {
                 try await client.from(table.rawValue)
-                    .upsert(data)
+                    .upsert(data, ignoreDuplicates: ignoreDuplicates)
                     .execute()
 
                 await MainActor.run { completion?(nil) }
@@ -99,33 +101,6 @@ struct SupabaseDatabaseHelper {
         }
     }
 
-    // MARK: - Read List (Decodable)
-    static func getList<T: Decodable>(
-        _ table: Table,
-        filterColumn: String,
-        filterValue: String,
-        as type: T.Type,
-        completion: @escaping AnyClosure<[T]>
-    ) {
-        Task {
-            do {
-                let result: [T] = try await client.from(table.rawValue)
-                    .select()
-                    .eq(filterColumn, value: filterValue)
-                    .execute()
-                    .value
-
-                await MainActor.run { completion(result) }
-            } catch {
-                log(.error, .supabase, decodingDetail(error))
-                await MainActor.run {
-                    errorHandler?(error)
-                    completion([])
-                }
-            }
-        }
-    }
-
     // MARK: - Read (Result)
     // Failure ≠ absence: .success(nil) = row does not exist, .failure = transient error (network, decode).
     static func getResult<T: Decodable>(
@@ -156,11 +131,13 @@ struct SupabaseDatabaseHelper {
     }
 
     // MARK: - Read List (Result)
+    // reportsError: false for work nobody is looking at (background syncs) — no alert for it.
     static func getListResult<T: Decodable>(
         _ table: Table,
         filterColumn: String,
         filterValue: String,
         as type: T.Type,
+        reportsError: Bool = true,
         completion: @escaping AnyClosure<Result<[T], Error>>
     ) {
         Task {
@@ -175,7 +152,7 @@ struct SupabaseDatabaseHelper {
             } catch {
                 log(.error, .supabase, decodingDetail(error))
                 await MainActor.run {
-                    errorHandler?(error)
+                    if reportsError { errorHandler?(error) }
                     completion(.failure(error))
                 }
             }
@@ -188,6 +165,7 @@ struct SupabaseDatabaseHelper {
         id: String,
         idColumn: String = "id",
         fields: [String: AnyJSON],
+        reportsError: Bool = true,
         completion: AnyClosure<Error?>? = nil
     ) {
         Task {
@@ -201,7 +179,7 @@ struct SupabaseDatabaseHelper {
             } catch {
                 log(.error, .supabase, decodingDetail(error))
                 await MainActor.run {
-                    errorHandler?(error)
+                    if reportsError { errorHandler?(error) }
                     completion?(error)
                 }
             }

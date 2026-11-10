@@ -19,7 +19,7 @@ protocol UserServiceProtocol {
 
     // MARK: - Write
     func upsertOnLogin(userId: String, data: [String: Any], completion: AnyClosure<Error?>?)
-    func updateProfile(userId: String, fields: [String: Any], completion: AnyClosure<Error?>?)
+    func updateProfile(userId: String, fields: [String: Any?], completion: AnyClosure<Error?>?)
 
     // MARK: - Delete
     func deleteAccount(userId: String, completion: @escaping AnyClosure<Error?>)

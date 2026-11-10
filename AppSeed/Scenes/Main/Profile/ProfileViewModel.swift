@@ -111,10 +111,10 @@ final class ProfileViewModel: BaseViewModel, ProfileViewModelProtocol {
     }
 
     private func saveProfileData(userId: String, model: EditProfileModel, avatarURL: String?) {
-        var data: [String: Any] = ["display_name": model.displayName]
-        if let birthDate = model.birthDate {
-            data["birth_date"] = birthDate
-        }
+        var data: [String: Any?] = [
+            "display_name": model.displayName,
+            "birth_date": model.birthDate
+        ]
         let finalAvatarURL = avatarURL ?? currentUser?.avatarURL
         if let avatarURL {
             data["avatar_url"] = avatarURL
