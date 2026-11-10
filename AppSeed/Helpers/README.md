@@ -329,8 +329,9 @@ covered.
   `OneTimeOfferManager.remaining` is non-nil, `presentPaywall()` opens the offer instead
   of the plan picker; "All plans" leaves it without the offer taking the screen over again.
   Closing the offer never counts as a decline. All of it resets with the session wipe.
-- The flag row is signed-in only, and the splash reads `app_config` before sign-in, so on a
-  first install the offer reads as off until the next launch fetches config with a session.
+- The splash reads `app_config` once, before sign-in, and the whole table is readable signed
+  out (`003_app_config.sql`) — so a first install sees the flag in its first session. A failed
+  splash read is retried on the next foreground (`SupabaseAppConfigHelper.retryIfFailed`).
 - `-OneTimeOfferPreview` asks on every close and opens the offer even for a premium user;
   `-OneTimeOfferOn` switches the offer on with the real rules (scheme, disabled by default).
 

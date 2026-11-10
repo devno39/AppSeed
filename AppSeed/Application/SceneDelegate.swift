@@ -55,6 +55,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     // Not didBecomeActive: that also fires after Control Center or a system alert.
     func sceneWillEnterForeground(_ scene: UIScene) {
         ReviewPromptManager.recordOpen()
+        SupabaseAppConfigHelper.shared.retryIfFailed()
     }
 
     func sceneDidBecomeActive(_ scene: UIScene) {

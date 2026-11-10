@@ -91,7 +91,7 @@ fallback) holds the UI until the app is actually foregrounded:
 |---|---|
 | `001_users.sql` | `public.users` mirror of `auth.users`, own-row RLS, `delete_my_account()`, `daily_activity` (one row per user per active UTC day) |
 | `002_device_tokens_outbox.sql` | Device tokens (with their APNs `environment`) + push outbox |
-| `003_app_config.sql` | Remote config table, `admins` registry, `is_admin()`, admin-only writes, `is_public` pre-auth reads |
+| `003_app_config.sql` | Remote config table (readable signed out, no secrets), `admins` registry, `is_admin()`, admin-only writes |
 | `004_storage.sql` | Private bucket + owner-scoped storage RLS |
 | `005_storage_purge.sql` | Purge queue (claim/finish), orphan scan, cron wiring, `cron.job_run_details` retention |
 | `006_premium.sql` | Premium columns + guard trigger (service-role writes only) |
@@ -105,10 +105,11 @@ just quietly happens.
 
 ### Config
 
-**The force-update floor has to be readable signed out.** The splash checks it before
-auth, so an `authenticated`-only read policy means the gate never fires for the users who
-most need it — the ones who cannot get past login because the API moved. `app_config` rows
-carry `is_public` for exactly this, and only the version floor sets it (`003_app_config.sql`).
+**`app_config` is readable signed out, all of it — so no secrets in `app_config`.** The app
+reads it once, on the splash, before sign-in. A signed-in-only row is therefore invisible for a
+first install's whole first session: the force-update gate never fires for the users who most
+need it, and a flag switched on from the panel reads as off. Signing in is free, so such a row
+hides nothing anyway. A secret belongs in an edge function's env (`003_app_config.sql`).
 
 ### Storage
 
