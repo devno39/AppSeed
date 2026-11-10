@@ -1265,7 +1265,7 @@
 			repositoryURL = "https://github.com/RevenueCat/purchases-ios";
 			requirement = {
 				kind = upToNextMajorVersion;
-				minimumVersion = 5.32.0;
+				minimumVersion = 5.89.0;
 			};
 		};
 		6895974F2E23F5BC00770DF8 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */ = {
