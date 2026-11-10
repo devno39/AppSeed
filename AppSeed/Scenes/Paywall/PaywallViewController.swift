@@ -145,8 +145,9 @@ final class PaywallViewController: BaseViewController<PaywallViewModel, PaywallR
     private var offerCountdown: Timer?
 
     // MARK: - Life Cycle
-    override func viewDidAppear(_ animated: Bool) {
-        super.viewDidAppear(animated)
+    // Before the first frame: the card is built in viewDidLoad, when a first showing has no clock yet.
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
         guard viewModel?.mode.offer != nil else { return }
         OneTimeOfferManager.startWindow()
         startOfferCountdown()
@@ -223,7 +224,7 @@ final class PaywallViewController: BaseViewController<PaywallViewModel, PaywallR
 
     private func updateCTAButton() {
         if let offer = viewModel?.mode.offer {
-            ctaButton.isEnabled = true
+            ctaButton.isEnabled = OneTimeOfferManager.remaining != nil
             ctaButton.setTitle(String(format: PaywallLocalizable.offer_cta, offer.package.localizedPriceString), for: .normal)
             return
         }
@@ -250,13 +251,22 @@ final class PaywallViewController: BaseViewController<PaywallViewModel, PaywallR
         )
     }
 
-    // Ticks the card alone: the CTA may be showing a purchase in flight.
+    // Ticks the card and the CTA's enabled state alone: the CTA may be showing a purchase in flight.
+    // An offer that runs out while the paywall is open can no longer be bought from it.
     private func startOfferCountdown() {
         guard let offer = viewModel?.mode.offer else { return }
         offerCountdown?.invalidate()
         offerCountdown = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
-            self?.configureOfferCard(offer)
+            self?.tickOffer(offer)
         }
+        tickOffer(offer)
+    }
+
+    private func tickOffer(_ offer: OneTimeOffer) {
+        configureOfferCard(offer)
+        let isLive = OneTimeOfferManager.remaining != nil
+        ctaButton.isEnabled = isLive
+        if !isLive { offerCountdown?.invalidate() }
     }
 
     // MARK: - Actions

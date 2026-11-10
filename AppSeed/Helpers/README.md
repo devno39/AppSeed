@@ -243,8 +243,10 @@ failure silent. The paywall toasts each one:
 **Trials are promised only on `.eligible`.** An intro offer is granted once per
 subscription group, so a returning subscriber is charged at once.
 `isEligibleForIntroOffer(product:)` treats `.unknown` as no — the paywall shows the plain
-price first and switches to the trial copy when StoreKit confirms. The trial length comes
-from the product (`SubscriptionPeriod.days`), not from copy.
+price first and switches to the trial copy when StoreKit confirms. Only an intro offer whose
+`paymentMode` is `.freeTrial` is a trial (`StoreProductDiscount.freeTrialDays`): a pay-as-you-go
+or pay-up-front intro price shows the plain price. The trial length comes from the product
+(`SubscriptionPeriod.days`, a month as 30 days, a year as 365), not from copy.
 
 `configure()` logs at `.warn` outside DEBUG and turns on Apple Ads (AdServices) token
 collection, so RevenueCat can tie a purchase to the campaign and keyword that brought the

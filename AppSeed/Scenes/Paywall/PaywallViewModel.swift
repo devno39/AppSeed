@@ -47,9 +47,8 @@ final class PaywallViewModel: BaseViewModel, PaywallViewModelProtocol {
     private(set) var monthlyPrice: String = ""
     private(set) var yearlyPrice: String = ""
     private(set) var yearlyDiscountBadge: String?
-    // False until StoreKit confirms: the paywall must not promise a trial it cannot deliver.
-    private(set) var isTrialEligible = false
-    private var trialDays = 7
+    // Nil until StoreKit confirms a free trial: the paywall must not promise one it cannot deliver.
+    private(set) var trialDays: Int?
 
     // MARK: - Init
     init(mode: PaywallMode) {
@@ -64,11 +63,12 @@ final class PaywallViewModel: BaseViewModel, PaywallViewModelProtocol {
     }
 
     var yearlyCaption: String {
-        isTrialEligible ? String(format: PaywallLocalizable.yearly_caption_trial, trialDays) : PaywallLocalizable.plan_per_year
+        trialDays.map { String(format: PaywallLocalizable.yearly_caption_trial, $0) } ?? PaywallLocalizable.plan_per_year
     }
 
     func ctaTitle(for plan: UserPlan) -> String {
-        plan == .yearly && isTrialEligible ? String(format: PaywallLocalizable.cta_trial, trialDays) : PaywallLocalizable.cta_continue
+        guard plan == .yearly, let trialDays else { return PaywallLocalizable.cta_continue }
+        return String(format: PaywallLocalizable.cta_trial, trialDays)
     }
 
     // MARK: - Offerings
@@ -82,9 +82,6 @@ final class PaywallViewModel: BaseViewModel, PaywallViewModelProtocol {
             }
             if let annual = offerings.current?.annual {
                 self.yearlyPrice = annual.localizedPriceString
-                if let days = annual.storeProduct.introductoryDiscount?.subscriptionPeriod.days {
-                    self.trialDays = days
-                }
             }
 
             self.yearlyDiscountBadge = self.calculateYearlyDiscountBadge(from: offerings)
@@ -97,11 +94,11 @@ final class PaywallViewModel: BaseViewModel, PaywallViewModelProtocol {
     // MARK: - Trial Eligibility
     private func resolveTrialEligibility() {
         guard let annual = offerings?.current?.annual,
-              annual.storeProduct.introductoryDiscount != nil else { return }
+              let days = annual.storeProduct.introductoryDiscount?.freeTrialDays else { return }
 
         IAPHelper.shared.isEligibleForIntroOffer(product: annual.storeProduct) { [weak self] eligible in
             guard let self, eligible else { return }
-            self.isTrialEligible = true
+            self.trialDays = days
             self.onTrialEligibilityResolved?()
         }
     }
