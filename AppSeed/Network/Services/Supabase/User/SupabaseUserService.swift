@@ -22,6 +22,10 @@ final class SupabaseUserService: UserServiceProtocol {
         client.auth.currentUser != nil
     }
 
+    var signedInWithApple: Bool {
+        client.auth.currentUser?.identities?.contains { $0.provider == "apple" } == true
+    }
+
     func signOut() async throws {
         try await client.auth.signOut()
     }
@@ -124,10 +128,18 @@ final class SupabaseUserService: UserServiceProtocol {
     // MARK: - Delete
     // delete_my_account (SECURITY DEFINER, 005) purges the account's rows and queues its storage
     // files in the same transaction — a client delete after it would run without a session.
-    func deleteAccount(userId: String, completion: @escaping AnyClosure<Error?>) {
+    // With an Apple code, revoke-apple-token revokes the Apple token first, then runs the same RPC.
+    func deleteAccount(userId: String, appleAuthorizationCode: String?, completion: @escaping AnyClosure<Error?>) {
         Task {
             do {
-                try await client.rpc("delete_my_account").execute()
+                if let appleAuthorizationCode {
+                    try await client.functions.invoke(
+                        "revoke-apple-token",
+                        options: FunctionInvokeOptions(body: ["authorization_code": appleAuthorizationCode])
+                    )
+                } else {
+                    try await client.rpc("delete_my_account").execute()
+                }
                 try await client.auth.signOut()
 
                 await MainActor.run { completion(nil) }

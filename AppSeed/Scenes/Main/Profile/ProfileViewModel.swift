@@ -49,6 +49,7 @@ final class ProfileViewModel: BaseViewModel, ProfileViewModelProtocol {
 
     // MARK: - Services
     private let userService: UserServiceProtocol
+    private let appleSignInService: AppleSignInServiceProtocol
 
     // MARK: - Closure
     var dataDidChange: EmptyClosure?
@@ -57,8 +58,9 @@ final class ProfileViewModel: BaseViewModel, ProfileViewModelProtocol {
     var deleteAccountSuccessClosure: EmptyClosure?
 
     // MARK: - Init
-    init(userService: UserServiceProtocol) {
+    init(userService: UserServiceProtocol, appleSignInService: AppleSignInServiceProtocol) {
         self.userService = userService
+        self.appleSignInService = appleSignInService
         super.init()
     }
 
@@ -161,10 +163,30 @@ final class ProfileViewModel: BaseViewModel, ProfileViewModelProtocol {
     }
 
     // MARK: - Delete Account
+    // An Apple account confirms with Apple first: the code lets the server revoke the app's Apple
+    // token (Guideline 5.1.1(v)). Cancelling stops the deletion; any other failure deletes without it.
     func deleteAccount() {
+        guard userService.signedInWithApple else {
+            performDeleteAccount(appleAuthorizationCode: nil)
+            return
+        }
+        appleSignInService.reauthorize { [weak self] result in
+            switch result {
+            case .success(let code):
+                self?.performDeleteAccount(appleAuthorizationCode: code)
+            case .failure(let error):
+                guard SupabaseAppleSignInError.map(error) != .cancelled else { return }
+                log(.warning, .supabase, "Apple reauthorization failed, deleting without revoke: \(error.localizedDescription)")
+                self?.performDeleteAccount(appleAuthorizationCode: nil)
+            }
+        }
+    }
+
+    // MARK: - Private
+    private func performDeleteAccount(appleAuthorizationCode: String?) {
         guard let userId = userService.currentUserId else { return }
         UserSessionManager.shared.isEndingSessionLocally = true
-        userService.deleteAccount(userId: userId) { [weak self] error in
+        userService.deleteAccount(userId: userId, appleAuthorizationCode: appleAuthorizationCode) { [weak self] error in
             guard let self else { return }
             if let error {
                 UserSessionManager.shared.isEndingSessionLocally = false
@@ -181,7 +203,6 @@ final class ProfileViewModel: BaseViewModel, ProfileViewModelProtocol {
         }
     }
 
-    // MARK: - Private
     private func buildSections() -> [ProfileSection] {
         [.header, .premium, .account, .app, .support, .session]
     }

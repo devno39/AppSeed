@@ -13,6 +13,7 @@ Helpers/
 │   ├── Auth/                        # Apple Sign-In → Supabase token exchange
 │   │   ├── SupabaseAppleSignInService.swift
 │   │   ├── SupabaseAppleAuthorizationDelegate.swift
+│   │   ├── AppleReauthorizationDelegate.swift   # authorizationCode only, for the revoke at deletion
 │   │   ├── SupabaseAppleSignInError.swift
 │   │   └── NonceGenerator.swift
 │   ├── Database/                    # SupabaseDatabaseHelper, SupabaseAppConfigHelper (min-version gate), SupabaseDatabaseErrorMapper
@@ -88,6 +89,14 @@ on screen. This device's own sign-out emits the same event, so `isEndingSessionL
 tells them apart: `signOut()` sets it (and clears it if the server call fails), Profile's
 delete sets it around `deleteAccount`, `startListening()` clears it. A new path that ends
 the session locally must set it too, or it is routed twice.
+
+**Deleting an Apple account revokes its Apple token** (Guideline 5.1.1(v)). Apple revokes only
+a refresh token the app never holds, so `ProfileViewModel.deleteAccount()` first asks Apple
+again (`AppleSignInServiceProtocol.reauthorize`, a fresh single-use `authorizationCode`) and
+`deleteAccount(appleAuthorizationCode:)` sends it to the `revoke-apple-token` edge function,
+which exchanges, revokes and then runs `delete_my_account`. Cancelling the Apple sheet stops
+the deletion; any other failure deletes without the revoke. Accounts without an Apple identity
+call the RPC directly.
 
 ### Last seen and reconnects
 

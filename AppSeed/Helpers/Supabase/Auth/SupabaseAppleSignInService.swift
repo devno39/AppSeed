@@ -13,6 +13,9 @@ import Supabase
 protocol AppleSignInServiceProtocol {
     func signIn(from viewController: UIViewController,
                 completion: @escaping (Result<AppleSignInResult, Error>) -> Void)
+
+    // A fresh authorizationCode (single use, ~5 minutes) for revoke-apple-token at account deletion.
+    func reauthorize(completion: @escaping (Result<String, Error>) -> Void)
 }
 
 // MARK: - Service
@@ -20,6 +23,7 @@ final class SupabaseAppleSignInService: AppleSignInServiceProtocol {
 
     // MARK: - Properties
     private var currentDelegate: SupabaseAppleAuthorizationDelegate?
+    private var reauthorizationDelegate: AppleReauthorizationDelegate?
 
     // MARK: - Sign In
     func signIn(from viewController: UIViewController,
@@ -41,6 +45,21 @@ final class SupabaseAppleSignInService: AppleSignInServiceProtocol {
         }
 
         currentDelegate = delegate
+        controller.delegate = delegate
+        controller.presentationContextProvider = delegate
+        controller.performRequests()
+    }
+
+    // MARK: - Reauthorize
+    func reauthorize(completion: @escaping (Result<String, Error>) -> Void) {
+        let controller = ASAuthorizationController(authorizationRequests: [ASAuthorizationAppleIDProvider().createRequest()])
+
+        let delegate = AppleReauthorizationDelegate { [weak self] result in
+            completion(result)
+            self?.reauthorizationDelegate = nil
+        }
+
+        reauthorizationDelegate = delegate
         controller.delegate = delegate
         controller.presentationContextProvider = delegate
         controller.performRequests()
