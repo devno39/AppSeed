@@ -97,6 +97,7 @@ class BaseButton: UIButton {
     }
 
     // A disabled accent button is an outline: a faded fill would read as a different colour, not as off.
+    // Its title fades the primary text colour, since textSecondary is bright in dark mode.
     private func applyEnabledLook() {
         guard style == .accent else {
             alpha = isEnabled ? 1.0 : 0.4
@@ -107,7 +108,7 @@ class BaseButton: UIButton {
         backgroundColor = .clear
         setBorderColor(ColorBackground.control.color)
         layer.borderWidth = isEnabled ? 0 : disabledAccentBorderWidth
-        setTitleColor(isEnabled ? ColorText.onAccent.color : ColorText.textSecondary.color, for: .normal)
+        setTitleColor(isEnabled ? ColorText.onAccent.color : ColorText.textPrimary.color.withAlphaComponent(0.4), for: .normal)
     }
 
     // MARK: - Loading
