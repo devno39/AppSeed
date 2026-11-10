@@ -91,7 +91,9 @@ create trigger app_config_touch_trg
 -- =====================================================
 insert into public.app_config (key, value, value_type, is_public, description) values
     ('minimum_supported_version', '1.0.0', 'string', true,
-     'Below this app version the force-update gate fires on Splash. Public: read before sign-in.')
+     'Below this app version the force-update gate fires on Splash. Public: read before sign-in.'),
+    ('one_time_offer_enabled', 'false', 'bool', false,
+     'Opens the lifetime offer behind the paywall decline sheet (OneTimeOfferManager). Signed-in only.')
 on conflict (key) do nothing;
 
 commit;

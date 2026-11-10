@@ -38,7 +38,8 @@ TabBar
 | `Main/Items/` | Per-user collection — **feature golden file** | Tab 1 |
 | `Main/Profile/` | Section-driven settings — **settings golden file** | Tab 2 |
 | `Setup/` | Name + birth-date form flow | TabBar, when setup incomplete |
-| `Paywall/` | Premium sales screen (fullscreen modal) | Profile (premium-gated actions) |
+| `Paywall/` | Premium sales screen (fullscreen modal); `.oneTimeOffer` mode for the lifetime offer | Profile, Home (launch prompts, `appseed://paywall`) |
+| `Paywall/Scenes/PaywallReasonSheet/` | "What held you back?" after the third close; answer only, no swipe | The paywall's own dismissal (`PaywallDismissRoute`) |
 | `QRScanner/` | Camera QR reader, returns the raw string | Ready to use — no call site yet |
 | `PhotoViewer/` | Full-screen zoomable photo pager | Ready to use — no call site yet |
 | `CameraCapture/` | Square photo capture + confirm/retake preview | Ready to use — no call site yet |

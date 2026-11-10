@@ -42,6 +42,8 @@ enum Symbols: String, Symbolable {
     case info_circle
     case lock_fill
     case pin_fill
+    case tag
+    case hourglass
 
     // Case names map mechanically to SF Symbol names (_ → .).
     var symbolName: String {

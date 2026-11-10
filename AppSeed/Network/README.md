@@ -20,10 +20,11 @@ Network/
     ├── Models/          # GPTModels
     ├── Services/        # GptService (concrete AI service)
     └── Supabase/        # ACTIVE domain layer
-        ├── Protocols/   # UserServiceProtocol, ItemServiceProtocol, ListenerHandle
+        ├── Protocols/   # UserServiceProtocol, ItemServiceProtocol, PaywallServiceProtocol, ListenerHandle
         ├── Models/      # User, ItemModel (Codable, snake_case CodingKeys)
         ├── User/        # SupabaseUserService  — single-row listener
-        └── Item/        # SupabaseItemService  — collection listener
+        ├── Item/        # SupabaseItemService  — collection listener
+        └── Paywall/     # SupabasePaywallService — fire-and-forget record_paywall_decline RPC
 ```
 
 ## Supabase domain services (`Services/Supabase/`)

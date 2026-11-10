@@ -79,6 +79,7 @@ fallback) holds the UI until the app is actually foregrounded:
 | `005_storage_purge.sql` | Purge queue, orphan scan, cron wiring |
 | `006_premium.sql` | Premium columns + guard trigger (service-role writes only) |
 | `007_items.sql` | Per-user collection: owner RLS, server-stamped `updated_at`, realtime publication |
+| `008_paywall_declines.sql` | Paywall decline answers; write-only through `record_paywall_decline()` (`auth.uid()` server-side), no client reads |
 
 ## Rules the templates encode
 

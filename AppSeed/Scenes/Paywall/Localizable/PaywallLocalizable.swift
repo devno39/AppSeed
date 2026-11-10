@@ -51,4 +51,21 @@ enum PaywallLocalizable {
     static var purchase_pending_subtitle: String { localized("purchase_pending_subtitle") }
     static var restore_nothing_title: String { localized("restore_nothing_title") }
     static var restore_nothing_subtitle: String { localized("restore_nothing_subtitle") }
+
+    // MARK: - Decline Reason
+    static var reason_title: String { localized("reason_title") }
+    static var reason_subtitle: String { localized("reason_subtitle") }
+    static var reason_price: String { localized("reason_price") }
+    static var reason_price_subtitle: String { localized("reason_price_subtitle") }
+    static var reason_try_first: String { localized("reason_try_first") }
+    static var reason_try_first_subtitle: String { localized("reason_try_first_subtitle") }
+    static var reason_just_looking: String { localized("reason_just_looking") }
+    static var reason_just_looking_subtitle: String { localized("reason_just_looking_subtitle") }
+
+    // MARK: - One-Time Offer
+    static var offer_title: String { localized("offer_title") }
+    static var offer_caption: String { localized("offer_caption") }
+    static var offer_badge: String { localized("offer_badge") }
+    static var offer_cta: String { localized("offer_cta") }
+    static var offer_all_plans: String { localized("offer_all_plans") }
 }

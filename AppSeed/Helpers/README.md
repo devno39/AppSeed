@@ -28,7 +28,7 @@ Helpers/
 │   ├── WidgetSyncService.swift, WidgetSyncHandler.swift, WidgetSyncKind.swift, WidgetSyncContext.swift
 │   └── Handlers/DemoWidgetSyncHandler.swift
 ├── Push/                   # PushNotificationManager (APNs token registration)
-├── IAP/                    # IAPHelper (RevenueCat), UserPlan, StoreKitConfig.storekit
+├── IAP/                    # IAPHelper (RevenueCat), UserPlan, OneTimeOffer, StoreKitConfig.storekit
 ├── Language/              # LanguageHelper + LanguageManager
 ├── Toast/                # ToastHelper + ToastView (global, accent surface, palette-aware)
 ├── UserSessionManager.swift    # Supabase user listener, sign-out, Apple credential state
@@ -38,6 +38,7 @@ Helpers/
 ├── LaunchPromptManager.swift   # the launch-prompt queue — one owner for everything that wants the screen
 ├── PermissionPromptManager.swift  # when the permission sheet is due
 ├── PaywallPromptManager.swift     # when the scheduled paywall is due
+├── OneTimeOfferManager.swift      # third-close decline sheet + 24-hour lifetime offer (IAP/OneTimeOffer)
 ├── WhatsNewManager.swift          # per-minor-version release notes gate
 ├── ReviewPromptManager.swift   # App Store review-prompt eligibility
 ├── DeepLinkRouter.swift        # scheme guard + host allowlist + cold-launch drain
@@ -249,6 +250,32 @@ bump or its own check. A first install stamps the current version through
 `markCurrentVersionSeenIfNeeded()` — called from the setup flow and from the TabBar's
 already-set-up path — so the sheet waits for a real update instead of greeting a user who
 has seen nothing yet.
+
+### After the paywall closes — the decline sheet and the one-time offer
+
+These are not launch prompts: they follow a paywall the user just closed, so they hang off
+the paywall's own dismissal (`PaywallDismissRoute.dismissPaywall(followUp:)`), not the
+queue. The paywall is gone by then, so the follow-up is presented from the screen it
+covered.
+
+- **Every close without a purchase counts** (`paywall_dismiss_count`). The third one, for a
+  user RevenueCat has answered for and who is not premium, asks "what held you back?"
+  (`PaywallReasonSheet`). The question is asked even while the offer is off — the answers
+  are the data. They go to RevenueCat (`paywall_decline_reason` attribute) and to
+  `paywall_declines` (`008_paywall_declines.sql`, with storefront and app version).
+- **The offer is a separate switch**: `app_config.one_time_offer_enabled`, so it can go
+  live from the panel without a release. It is a lifetime package in the
+  `exit_offer` offering (placeholder ids). Asked and offer are tracked apart
+  (`one_time_offer_asked` vs `one_time_offer_started_at`): someone who answered while the
+  offer was off gets it on a later close once it is on, without being asked again.
+- **24 hours from the first showing**, one clock for every way back in: while
+  `OneTimeOfferManager.remaining` is non-nil, `presentPaywall()` opens the offer instead
+  of the plan picker; "All plans" leaves it without the offer taking the screen over again.
+  Closing the offer never counts as a decline. All of it resets with the session wipe.
+- The flag row is signed-in only, and the splash reads `app_config` before sign-in, so on a
+  first install the offer reads as off until the next launch fetches config with a session.
+- `-OneTimeOfferPreview` asks on every close and opens the offer even for a premium user;
+  `-OneTimeOfferOn` switches the offer on with the real rules (scheme, disabled by default).
 
 ## Theming & language
 

@@ -24,6 +24,7 @@ final class SupabaseAppConfigHelper {
         case minimumSupportedVersion = "minimum_supported_version"
         case termsContent = "terms_content"
         case privacyContent = "privacy_content"
+        case oneTimeOfferEnabled = "one_time_offer_enabled"
     }
 
     // MARK: - Fetch

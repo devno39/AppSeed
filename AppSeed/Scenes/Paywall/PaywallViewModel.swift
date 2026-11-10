@@ -10,6 +10,7 @@ import RevenueCat
 
 // MARK: - Source
 protocol PaywallViewModelDataSource {
+    var mode: PaywallMode { get }
     var hasPrices: Bool { get }
     var monthlyPrice: String { get }
     var yearlyPrice: String { get }
@@ -23,6 +24,7 @@ protocol PaywallViewModelFunctionSource {
     func ctaTitle(for plan: UserPlan) -> String
     func purchase(plan: UserPlan, completion: @escaping AnyClosure<IAPHelper.PurchaseOutcome>)
     func restore(completion: @escaping AnyClosure<IAPHelper.PurchaseOutcome>)
+    func registerDismissal() -> PaywallFollowUp
     func openTerms()
     func openPrivacy()
 }
@@ -40,6 +42,7 @@ final class PaywallViewModel: BaseViewModel, PaywallViewModelProtocol {
     var onTrialEligibilityResolved: EmptyClosure?
 
     // MARK: - Properties
+    let mode: PaywallMode
     private var offerings: Offerings?
     private(set) var monthlyPrice: String = ""
     private(set) var yearlyPrice: String = ""
@@ -49,7 +52,8 @@ final class PaywallViewModel: BaseViewModel, PaywallViewModelProtocol {
     private var trialDays = 7
 
     // MARK: - Init
-    override init() {
+    init(mode: PaywallMode) {
+        self.mode = mode
         super.init()
         fetchOfferings()
     }
@@ -126,6 +130,23 @@ final class PaywallViewModel: BaseViewModel, PaywallViewModelProtocol {
         IAPHelper.shared.restorePurchases(completion: completion)
     }
 
+    // MARK: - Dismissal
+    // Every close without a purchase counts; the third one asks why, and the offer follows if it is on.
+    func registerDismissal() -> PaywallFollowUp {
+        // Closing the offer itself is the answer; it never asks again.
+        guard mode.offer == nil else { return .none }
+        switch OneTimeOfferManager.registerDismissal() {
+        case .none:
+            return .none
+        case .ask:
+            OneTimeOfferManager.markAsked()
+            guard OneTimeOfferManager.isOfferEnabled else { return .ask(offer: nil) }
+            return .ask(offer: OneTimeOfferManager.offer(from: offerings))
+        case .offerOnly:
+            return OneTimeOfferManager.offer(from: offerings).map { .offer($0) } ?? .none
+        }
+    }
+
     // MARK: - Links
     func openTerms() {
         guard let url = URL(string: Configuration.termsURL) else { return }
@@ -139,6 +160,7 @@ final class PaywallViewModel: BaseViewModel, PaywallViewModelProtocol {
 
     // MARK: - Private
     private func package(for plan: UserPlan) -> Package? {
+        if let offer = mode.offer { return offer.package }
         switch plan {
         case .monthly: return offerings?.current?.monthly
         case .yearly:  return offerings?.current?.annual

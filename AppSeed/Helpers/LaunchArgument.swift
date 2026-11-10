@@ -17,6 +17,10 @@ enum LaunchArgument: String {
     case showPaywall = "-ShowPaywall"
     // The tour runs on every launch, even after it was seen.
     case forceTutorial = "-ForceTutorial"
+    // Every paywall close asks why and offers the one-time price, even when premium or already asked.
+    case oneTimeOfferPreview = "-OneTimeOfferPreview"
+    // The offer counts as switched on; everything else follows the real rules (third close, 24 hours).
+    case oneTimeOfferOn = "-OneTimeOfferOn"
 
     var isEnabled: Bool {
         ProcessInfo.processInfo.arguments.contains(rawValue)

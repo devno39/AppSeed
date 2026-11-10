@@ -112,8 +112,18 @@ final class PaywallViewController: BaseViewController<PaywallViewModel, PaywallR
         return button
     }()
 
+    private lazy var allPlansButton: UIButton = {
+        let button = UIButton(type: .system)
+        button.setTitle(PaywallLocalizable.offer_all_plans, for: .normal)
+        button.titleLabel?.font = .systemFont(ofSize: 12, weight: .regular)
+        button.tintColor = ColorText.textSecondary.color
+        button.isHidden = true
+        button.addTarget(self, action: #selector(allPlansTapped), for: .touchUpInside)
+        return button
+    }()
+
     private lazy var footerStack: UIStackView = {
-        let stack = UIStackView(arrangedSubviews: [restoreButton, termsButton, privacyButton])
+        let stack = UIStackView(arrangedSubviews: [allPlansButton, restoreButton, termsButton, privacyButton])
         stack.axis = .horizontal
         stack.spacing = 16
         stack.alignment = .center
@@ -132,6 +142,20 @@ final class PaywallViewController: BaseViewController<PaywallViewModel, PaywallR
 
     // MARK: - Properties
     private var selectedPlan: UserPlan = .yearly
+    private var offerCountdown: Timer?
+
+    // MARK: - Life Cycle
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        guard viewModel?.mode.offer != nil else { return }
+        OneTimeOfferManager.startWindow()
+        startOfferCountdown()
+    }
+
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        offerCountdown?.invalidate()
+    }
 
     // MARK: - Prepare
     override func prepare() {
@@ -171,6 +195,10 @@ final class PaywallViewController: BaseViewController<PaywallViewModel, PaywallR
 
     // MARK: - Plans
     private func configurePlans() {
+        if let offer = viewModel?.mode.offer {
+            configureOffer(offer)
+            return
+        }
         monthlyCard.configure(
             title: PaywallLocalizable.plan_monthly,
             price: viewModel?.monthlyPrice.isEmpty == false ? viewModel!.monthlyPrice : "—",
@@ -194,8 +222,41 @@ final class PaywallViewController: BaseViewController<PaywallViewModel, PaywallR
     }
 
     private func updateCTAButton() {
+        if let offer = viewModel?.mode.offer {
+            ctaButton.isEnabled = true
+            ctaButton.setTitle(String(format: PaywallLocalizable.offer_cta, offer.package.localizedPriceString), for: .normal)
+            return
+        }
         ctaButton.isEnabled = viewModel?.hasPrices == true
         ctaButton.setTitle(viewModel?.ctaTitle(for: selectedPlan), for: .normal)
+    }
+
+    // MARK: - Offer
+    // The yearly card carries the offer; the monthly one has nothing to compare against.
+    private func configureOffer(_ offer: OneTimeOffer) {
+        monthlyCard.isHidden = true
+        allPlansButton.isHidden = false
+        configureOfferCard(offer)
+        updateCTAButton()
+    }
+
+    private func configureOfferCard(_ offer: OneTimeOffer) {
+        let remaining = OneTimeOfferManager.remainingText(OneTimeOfferManager.remaining ?? 0)
+        yearlyCard.configure(
+            title: PaywallLocalizable.offer_title,
+            price: offer.package.localizedPriceString,
+            period: PaywallLocalizable.offer_caption,
+            badge: String(format: PaywallLocalizable.offer_badge, remaining)
+        )
+    }
+
+    // Ticks the card alone: the CTA may be showing a purchase in flight.
+    private func startOfferCountdown() {
+        guard let offer = viewModel?.mode.offer else { return }
+        offerCountdown?.invalidate()
+        offerCountdown = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+            self?.configureOfferCard(offer)
+        }
     }
 
     // MARK: - Actions
@@ -203,7 +264,11 @@ final class PaywallViewController: BaseViewController<PaywallViewModel, PaywallR
     @objc private func yearlyTapped() { selectPlan(.yearly) }
 
     @objc private func closeTapped() {
-        dismiss(animated: true)
+        router?.dismissPaywall(followUp: viewModel?.registerDismissal() ?? .none)
+    }
+
+    @objc private func allPlansTapped() {
+        router?.presentAllPlans()
     }
 
     @objc private func ctaTapped() {
@@ -226,6 +291,7 @@ final class PaywallViewController: BaseViewController<PaywallViewModel, PaywallR
         if inFlight { ctaButton.showLoading() } else { ctaButton.hideLoading() }
         closeButton.isEnabled = !inFlight
         restoreButton.isEnabled = !inFlight
+        allPlansButton.isEnabled = !inFlight
         planStack.isUserInteractionEnabled = !inFlight
     }
 

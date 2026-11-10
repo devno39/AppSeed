@@ -103,6 +103,10 @@ enum UserDefaultsKeys: String {
     case onboarding_paywall_shown
     case paywall_shown_count
     case paywall_last_shown_session
+    // one-time offer
+    case paywall_dismiss_count
+    case one_time_offer_asked
+    case one_time_offer_started_at
 }
 
 // MARK: - UserDefaultsWrapper
@@ -148,4 +152,13 @@ struct UserDefaultsWrapper {
 
     @UserDefault(.paywall_last_shown_session, defaultValue: 0)
     static var paywall_last_shown_session: Int
+
+    @UserDefault(.paywall_dismiss_count, defaultValue: 0)
+    static var paywall_dismiss_count: Int
+
+    @UserDefault(.one_time_offer_asked, defaultValue: false)
+    static var one_time_offer_asked: Bool
+
+    @UserDefault(.one_time_offer_started_at, defaultValue: 0)
+    static var one_time_offer_started_at: Double
 }

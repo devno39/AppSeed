@@ -84,6 +84,7 @@ final class UserSessionManager {
             UserDefaultsWrapper.has_completed_setup = false
             PermissionPromptManager.reset()
             PaywallPromptManager.reset()
+            OneTimeOfferManager.reset()
             UserDefaultsWrapper.onboarding_paywall_shown = false
             // Purge widget snapshots + drop the scope so ex-user content can't render.
             AppGroupStorage.currentScopeId = nil
