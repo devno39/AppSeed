@@ -44,9 +44,60 @@ as $$
     insert into public.storage_purge_queue (path)
     select distinct unnest(p_paths)
     where p_paths is not null
-    on conflict (path) do nothing;
+    -- A path can come back (png → jpg → png): queued again, it waits again, even if purged before.
+    on conflict (path) do update set enqueued_at = now(), purged_at = null;
 $$;
 revoke all on function public.enqueue_storage_paths(text[]) from public, anon, authenticated;
+
+-- =====================================================
+-- claim_storage_purge / finish_storage_purge — purge-storage reads and marks the
+-- queue only through these.
+-- claim first drops paths rewritten AFTER they were queued: the same path can hold
+-- a new, live file by the time the purge runs, and that file must not go.
+-- finish marks only rows whose enqueued_at is still the one claimed: a row queued
+-- again while its batch was being deleted keeps waiting for the next run.
+-- =====================================================
+create or replace function public.claim_storage_purge(p_limit integer)
+returns table (id bigint, path text, enqueued_at timestamptz)
+language plpgsql
+security definer
+set search_path = pg_catalog, public
+as $$
+#variable_conflict use_column
+begin
+    delete from public.storage_purge_queue q
+    using storage.objects o
+    where q.purged_at is null
+      and o.bucket_id = 'avatars'
+      and o.name = q.path
+      and o.updated_at > q.enqueued_at;
+
+    return query
+    select q.id, q.path, q.enqueued_at from public.storage_purge_queue q
+    where q.purged_at is null
+    order by q.id
+    limit p_limit;
+end;
+$$;
+
+create or replace function public.finish_storage_purge(p_ids bigint[], p_enqueued_at timestamptz[])
+returns void
+language sql
+security definer
+set search_path = pg_catalog, public
+as $$
+    update public.storage_purge_queue q
+    set purged_at = now()
+    from unnest(p_ids, p_enqueued_at) as c(id, enqueued_at)
+    where q.id = c.id and q.enqueued_at = c.enqueued_at;
+$$;
+
+alter function public.claim_storage_purge(integer) owner to postgres;
+alter function public.finish_storage_purge(bigint[], timestamptz[]) owner to postgres;
+revoke all on function public.claim_storage_purge(integer) from public, anon, authenticated;
+revoke all on function public.finish_storage_purge(bigint[], timestamptz[]) from public, anon, authenticated;
+grant execute on function public.claim_storage_purge(integer) to service_role;
+grant execute on function public.finish_storage_purge(bigint[], timestamptz[]) to service_role;
 
 -- =====================================================
 -- list_orphan_storage_objects — files whose owner no longer exists

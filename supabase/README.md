@@ -92,7 +92,7 @@ fallback) holds the UI until the app is actually foregrounded:
 | `002_device_tokens_outbox.sql` | Device tokens (with their APNs `environment`) + push outbox |
 | `003_app_config.sql` | Remote config table, `admins` registry, `is_admin()`, admin-only writes, `is_public` pre-auth reads |
 | `004_storage.sql` | Private bucket + owner-scoped storage RLS |
-| `005_storage_purge.sql` | Purge queue, orphan scan, cron wiring |
+| `005_storage_purge.sql` | Purge queue (claim/finish), orphan scan, cron wiring |
 | `006_premium.sql` | Premium columns + guard trigger (service-role writes only) |
 | `007_items.sql` | Per-user collection: owner RLS, server-stamped `updated_at`, realtime publication |
 | `008_paywall_declines.sql` | Paywall decline answers; write-only through `record_paywall_decline()` (`auth.uid()` server-side), no client reads |
@@ -125,6 +125,12 @@ there is no way to ask who a file belonged to. `enqueue_storage_paths()` runs in
 the delete path; the orphan scan alone can only catch files whose path carries an owner
 (`005_storage_purge.sql`).
 
+A queued path can hold a new file by the time the purge runs (the same avatar path after a
+png → jpg → png change). `purge-storage` therefore reads the queue only through
+`claim_storage_purge` (drops paths whose object was written after they were queued) and marks it
+through `finish_storage_purge` (skips rows queued again mid-run). Never read or update
+`storage_purge_queue` directly from the function.
+
 ## Realtime
 
 A table the app listens to must be in the `supabase_realtime` publication — without it
@@ -133,7 +139,8 @@ the channel subscribes happily and never fires. `007_items.sql` shows the idempo
 
 ## Tests
 
-`tests/000_rls_baseline_test.sql` is the regression pattern: one transaction, a temp
+`tests/000_rls_baseline_test.sql` is the regression pattern (`001_storage_purge_test.sql` uses it
+for the purge queue): one transaction, a temp
 `t(no, name, expected, actual)` table, `set_config('request.jwt.claims', …)` to
 impersonate users, a final PASS/FAIL render, then `ROLLBACK`. Write the assertions
 before a policy migration goes live — "looks right" and "denies the right rows" are

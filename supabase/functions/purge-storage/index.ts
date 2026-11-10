@@ -64,18 +64,17 @@ Deno.serve(async (req) => {
 
   // Paths captured before their owning rows were deleted. The orphan scan cannot
   // see these — by the time it runs, the ownership link is already gone.
+  // claim_storage_purge first drops paths rewritten after they were queued: the same
+  // path can hold a new, live file by now.
   const { data: queued, error: queueError } = await admin
-    .from("storage_purge_queue")
-    .select("id, path")
-    .is("purged_at", null)
-    .limit(QUEUE_BATCH);
+    .rpc("claim_storage_purge", { p_limit: QUEUE_BATCH });
 
   if (queueError) {
     console.error("purge-storage: queue read failed", queueError.message);
     return Response.json({ error: queueError.message }, { status: 500 });
   }
 
-  const queueRows: { id: number; path: string }[] = queued ?? [];
+  const queueRows: { id: number; path: string; enqueued_at: string }[] = queued ?? [];
 
   if (dryRun) {
     console.log(
@@ -113,10 +112,10 @@ Deno.serve(async (req) => {
   // Only mark the queue when every chunk landed — a failed batch has to be
   // retried on the next run, not silently forgotten.
   if (queueDeleted > 0 && failures.length === 0) {
-    const { error: markError } = await admin
-      .from("storage_purge_queue")
-      .update({ purged_at: new Date().toISOString() })
-      .in("id", queueRows.map((row) => row.id));
+    const { error: markError } = await admin.rpc("finish_storage_purge", {
+      p_ids: queueRows.map((row) => row.id),
+      p_enqueued_at: queueRows.map((row) => row.enqueued_at),
+    });
     if (markError) {
       console.error("purge-storage: queue mark failed", markError.message);
       failures.push(markError.message);
