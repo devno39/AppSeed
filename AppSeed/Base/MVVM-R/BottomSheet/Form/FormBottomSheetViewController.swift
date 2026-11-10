@@ -10,12 +10,6 @@ import SnapKit
 
 class FormBottomSheetViewController<V: FormBottomSheetViewModelProtocol, R: BaseRouterProtocol>: BaseViewController<V, R>, UIAdaptivePresentationControllerDelegate {
 
-    // MARK: - Constants
-    private let headerTop: CGFloat = 28
-    private let contentSpacing: CGFloat = 20
-    private let buttonHeight: CGFloat = 50
-    private let inset: CGFloat = 16
-
     // MARK: - UI
     private lazy var titleLabel: BaseLabel = {
         let label = BaseLabel(fontSize: 18, fontWeight: .bold, textColor: ColorText.textPrimary.color)
@@ -57,6 +51,12 @@ class FormBottomSheetViewController<V: FormBottomSheetViewModelProtocol, R: Base
         button.addTarget(self, action: #selector(saveButtonTapped), for: .touchUpInside)
         return button
     }()
+
+    // MARK: - Constants
+    private let headerTop: CGFloat = 28
+    private let contentSpacing: CGFloat = 20
+    private let buttonHeight: CGFloat = 50
+    private let inset: CGFloat = 16
 
     // MARK: - Properties
     override var adjustsScrollForKeyboard: Bool { false }

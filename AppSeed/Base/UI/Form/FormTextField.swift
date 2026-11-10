@@ -16,11 +16,10 @@ final class FormTextField: UIView, UITextFieldDelegate {
         return label
     }()
 
+    private lazy var surfaceView = FormSurfaceView(tone: .control)
+
     private lazy var textField: BaseTextField = {
         let field = BaseTextField()
-        field.backgroundColor = ColorBackground.backgroundSecondary.color
-        field.layer.cornerRadius = 12
-        field.layer.masksToBounds = true
         field.leftView = UIView(frame: CGRect(x: 0, y: 0, width: 16, height: 0))
         field.leftViewMode = .always
         field.rightView = UIView(frame: CGRect(x: 0, y: 0, width: 16, height: 0))
@@ -40,7 +39,7 @@ final class FormTextField: UIView, UITextFieldDelegate {
         textField.delegate = self
         textField.attributedPlaceholder = NSAttributedString(
             string: placeholder ?? "",
-            attributes: [.foregroundColor: ColorText.textSecondary.color.withAlphaComponent(0.5)]
+            attributes: [.foregroundColor: ColorText.textSecondary.color.withAlphaComponent(0.6)]
         )
         draw()
     }
@@ -75,18 +74,22 @@ final class FormTextField: UIView, UITextFieldDelegate {
 extension FormTextField {
     private func draw() {
         addSubview(titleLabel)
-        addSubview(textField)
+        addSubview(surfaceView)
+        surfaceView.addSubview(textField)
 
         titleLabel.snp.makeConstraints {
             $0.top.equalToSuperview()
             $0.leading.trailing.equalToSuperview()
         }
 
-        textField.snp.makeConstraints {
+        surfaceView.snp.makeConstraints {
             $0.top.equalTo(titleLabel.snp.bottom).offset(8)
             $0.leading.trailing.equalToSuperview()
             $0.height.equalTo(48)
             $0.bottom.equalToSuperview()
+        }
+        textField.snp.makeConstraints {
+            $0.edges.equalToSuperview()
         }
     }
 }

@@ -70,13 +70,7 @@ extension FormActionsField {
 private final class FormActionTileView: UIView, PaletteUpdatable {
 
     // MARK: - UI
-    private lazy var containerView: UIView = {
-        let view = UIView()
-        view.backgroundColor = ColorBackground.backgroundSecondary.color
-        view.layer.cornerRadius = 12
-        view.layer.masksToBounds = true
-        return view
-    }()
+    private lazy var containerView = FormSurfaceView(tone: .control)
 
     private lazy var iconView: UIImageView = {
         let view = UIImageView()
@@ -85,7 +79,7 @@ private final class FormActionTileView: UIView, PaletteUpdatable {
     }()
 
     private lazy var titleLabel: BaseLabel = {
-        let label = BaseLabel(fontSize: 11, fontWeight: .medium, textColor: ColorText.textPrimary.color)
+        let label = BaseLabel(fontSize: 11, fontWeight: .bold, textColor: ColorText.textPrimary.color)
         label.textAlignment = .center
         label.adjustsFontSizeToFitWidth = true
         label.minimumScaleFactor = 0.75

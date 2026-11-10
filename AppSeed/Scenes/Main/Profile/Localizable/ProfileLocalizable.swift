@@ -38,7 +38,6 @@ enum ProfileLocalizable {
     static var edit_title: String { localized("edit_title") }
     static var edit_save: String { localized("edit_save") }
     static var edit_photo: String { localized("edit_photo") }
-    static var edit_name: String { localized("edit_name") }
     static var edit_name_placeholder: String { localized("edit_name_placeholder") }
     static var edit_birth_date: String { localized("edit_birth_date") }
     static var edit_birth_date_placeholder: String { localized("edit_birth_date_placeholder") }
@@ -52,7 +51,6 @@ enum ProfileLocalizable {
     static var feedback_sheet_title: String { localized("feedback_sheet_title") }
     static var feedback_sheet_subtitle: String { localized("feedback_sheet_subtitle") }
     static var feedback_send: String { localized("feedback_send") }
-    static var feedback_message_title: String { localized("feedback_message_title") }
     static var feedback_message_placeholder: String { localized("feedback_message_placeholder") }
     static var feedback_success_title: String { localized("feedback_success_title") }
     static var feedback_success_message: String { localized("feedback_success_message") }

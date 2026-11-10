@@ -10,11 +10,6 @@ import SnapKit
 
 final class FormMultiImagePickerField: UIView {
 
-    // MARK: - Constants
-    private let thumbnailSize: CGFloat = 96
-    private let deleteButtonSize: CGFloat = 24
-    private let maxImages: Int
-
     // MARK: - UI
     private lazy var scrollView: UIScrollView = {
         let sv = UIScrollView()
@@ -32,10 +27,9 @@ final class FormMultiImagePickerField: UIView {
 
     private lazy var addButton: UIView = {
         let container = UIView()
-        container.backgroundColor = ColorBackground.backgroundSecondary.color
-        container.layer.cornerRadius = 12
-        container.layer.borderWidth = 2
-        container.setBorderColor(ColorBackground.backgroundBorder.color)
+        let glass = FormGlassView(cornerRadius: FormHeroCard.innerCornerRadius)
+        container.addSubview(glass)
+        glass.snp.makeConstraints { $0.edges.equalToSuperview() }
 
         let config = UIImage.SymbolConfiguration(pointSize: 20, weight: .medium)
         let icon = UIImageView(image: UIImage(systemName: Symbols.plus.symbolName, withConfiguration: config))
@@ -49,12 +43,24 @@ final class FormMultiImagePickerField: UIView {
         return container
     }()
 
+    // MARK: - Constants
+    private let thumbnailSize: CGFloat = 96
+    private let deleteButtonSize: CGFloat = 24
+    private let maxImages: Int
+
+    // MARK: - Item
+    // A photo already saved stays a URL: re-uploading it would risk losing it on a bad connection.
+    enum Item: Equatable {
+        case existing(String)
+        case new(UIImage)
+    }
+
     // MARK: - Properties
-    private(set) var images: [UIImage] = []
+    private(set) var items: [Item] = []
 
     // MARK: - Closure
     var onTap: EmptyClosure?
-    var onImagesChanged: AnyClosure<[UIImage]>?
+    var onItemsChanged: AnyClosure<[Item]>?
 
     // MARK: - Init
     init(maxImages: Int = 5) {
@@ -68,18 +74,18 @@ final class FormMultiImagePickerField: UIView {
     }
 
     // MARK: - Public
-    func setImages(_ newImages: [UIImage]) {
-        images = Array(newImages.prefix(maxImages))
+    func setExisting(_ urls: [String]) {
+        items = Array(urls.prefix(maxImages)).map(Item.existing)
         rebuildThumbnails()
-        onImagesChanged?(images)
+        onItemsChanged?(items)
     }
 
     func addImages(_ newImages: [UIImage]) {
-        let remaining = maxImages - images.count
+        let remaining = maxImages - items.count
         guard remaining > 0 else { return }
-        images.append(contentsOf: newImages.prefix(remaining))
+        items.append(contentsOf: newImages.prefix(remaining).map(Item.new))
         rebuildThumbnails()
-        onImagesChanged?(images)
+        onItemsChanged?(items)
     }
 
     // MARK: - Actions
@@ -91,36 +97,42 @@ final class FormMultiImagePickerField: UIView {
     private func rebuildThumbnails() {
         stackView.arrangedSubviews.forEach { $0.removeFromSuperview() }
 
-        for (index, image) in images.enumerated() {
+        for (index, item) in items.enumerated() {
             let container = UIView()
             container.snp.makeConstraints { $0.width.height.equalTo(thumbnailSize) }
 
-            let iv = UIImageView(image: image)
+            let iv = UIImageView()
+            switch item {
+            case .existing(let url): iv.setImage(with: url)
+            case .new(let image): iv.image = image
+            }
             iv.contentMode = .scaleAspectFill
             iv.clipsToBounds = true
-            iv.layer.cornerRadius = 12
+            iv.layer.cornerRadius = FormHeroCard.innerCornerRadius
+            iv.layer.cornerCurve = .continuous
             container.addSubview(iv)
             iv.snp.makeConstraints { $0.edges.equalToSuperview() }
 
             let deleteButton = UIButton(type: .system)
             let config = UIImage.SymbolConfiguration(pointSize: 10, weight: .bold)
             deleteButton.setImage(UIImage(systemName: Symbols.minus.symbolName, withConfiguration: config), for: .normal)
-            deleteButton.tintColor = ColorText.textPrimary.color
-            deleteButton.backgroundColor = ColorBackground.backgroundSecondary.color
-            deleteButton.layer.cornerRadius = deleteButtonSize / 2
+            deleteButton.tintColor = .white
+            let deleteGlass = GlassView(cornerRadius: deleteButtonSize / 2, tint: GlassView.mediaTint)
+            deleteGlass.isUserInteractionEnabled = false
+            deleteButton.insertSubview(deleteGlass, at: 0)
+            deleteGlass.snp.makeConstraints { $0.edges.equalToSuperview() }
             deleteButton.tag = index
             deleteButton.addTarget(self, action: #selector(deleteTapped(_:)), for: .touchUpInside)
             container.addSubview(deleteButton)
             deleteButton.snp.makeConstraints {
-                $0.top.equalToSuperview().offset(-4)
-                $0.trailing.equalToSuperview().offset(4)
+                $0.top.trailing.equalToSuperview().inset(4)
                 $0.width.height.equalTo(deleteButtonSize)
             }
 
             stackView.addArrangedSubview(container)
         }
 
-        addButton.isHidden = images.count >= maxImages
+        addButton.isHidden = items.count >= maxImages
         if !addButton.isHidden {
             stackView.addArrangedSubview(addButton)
         }
@@ -128,10 +140,10 @@ final class FormMultiImagePickerField: UIView {
 
     @objc private func deleteTapped(_ sender: UIButton) {
         let index = sender.tag
-        guard index < images.count else { return }
-        images.remove(at: index)
+        guard index < items.count else { return }
+        items.remove(at: index)
         rebuildThumbnails()
-        onImagesChanged?(images)
+        onItemsChanged?(items)
     }
 }
 
@@ -141,12 +153,8 @@ extension FormMultiImagePickerField {
         addSubview(scrollView)
         scrollView.addSubview(stackView)
 
-        scrollView.clipsToBounds = false
-        clipsToBounds = false
-
         scrollView.snp.makeConstraints {
-            $0.leading.trailing.bottom.equalToSuperview()
-            $0.top.equalToSuperview().offset(4)
+            $0.edges.equalToSuperview()
             $0.height.equalTo(thumbnailSize)
         }
 

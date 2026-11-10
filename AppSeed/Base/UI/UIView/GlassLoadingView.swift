@@ -117,3 +117,68 @@ extension GlassLoadingView {
         }
     }
 }
+
+// MARK: - CardLoadingView
+// A card still waiting for its data: a calm surface with the loading mark, its content held back
+// until it fades in. The mark takes the accent tint, since the surface is light.
+final class CardLoadingView: UIView {
+
+    // MARK: - UI
+    private let surfaceView: FormSurfaceView
+    private lazy var loadingView = GlassLoadingView(tint: Palette.palette1.color)
+
+    // MARK: - Properties
+    private var heldViews: [UIView] = []
+    private var isWaiting = false
+
+    // MARK: - Init
+    init(cornerRadius: CGFloat) {
+        surfaceView = FormSurfaceView(cornerRadius: cornerRadius)
+        super.init(frame: .zero)
+        isUserInteractionEnabled = false
+        isHidden = true
+        draw()
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    // MARK: - Public
+    func start(holding views: [UIView]) {
+        isWaiting = true
+        heldViews = views
+        views.forEach { $0.alpha = 0 }
+        alpha = 1
+        isHidden = false
+        loadingView.startAnimating()
+    }
+
+    // Table reloads run without animation, so the reveal waits a turn of the run loop.
+    func stop() {
+        guard isWaiting else { return }
+        isWaiting = false
+        let views = heldViews
+        DispatchQueue.main.async { [weak self] in
+            guard let self, !isWaiting else { return }
+            UIView.animate(withDuration: 0.3) {
+                views.forEach { $0.alpha = 1 }
+                self.alpha = 0
+            } completion: { _ in
+                guard !self.isWaiting else { return }
+                self.isHidden = true
+                self.loadingView.stopAnimating()
+            }
+        }
+    }
+}
+
+// MARK: - CardLoadingView Draw
+extension CardLoadingView {
+    private func draw() {
+        addSubview(surfaceView)
+        addSubview(loadingView)
+        surfaceView.snp.makeConstraints { $0.edges.equalToSuperview() }
+        loadingView.snp.makeConstraints { $0.center.equalToSuperview() }
+    }
+}

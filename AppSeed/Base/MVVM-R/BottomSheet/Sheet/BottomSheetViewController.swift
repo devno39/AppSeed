@@ -10,9 +10,6 @@ import SnapKit
 
 class BottomSheetViewController<V: BottomSheetViewModelProtocol, R: BottomSheetRouter>: BaseViewController<V, R>, UIAdaptivePresentationControllerDelegate {
 
-    // MARK: - Constants
-    private let bottomInset: CGFloat = 16
-
     // MARK: - UI
     private lazy var scrollView: UIScrollView = {
         let view = UIScrollView()
@@ -78,6 +75,9 @@ class BottomSheetViewController<V: BottomSheetViewModelProtocol, R: BottomSheetR
         }
         return container
     }()
+
+    // MARK: - Constants
+    private let bottomInset: CGFloat = 16
 
     // MARK: - Properties
     private var actionViews: [BottomSheetActionView] = []
@@ -226,12 +226,6 @@ extension BottomSheetViewController {
 // MARK: - BottomSheetActionView
 final class BottomSheetActionView: UIView {
 
-    // MARK: - Constants
-    private let cornerRadius: CGFloat = 20
-    private let padding: CGFloat = 10
-    private let iconSize: CGFloat = 40
-    private let textInset: CGFloat = 16
-
     // MARK: - UI
     private lazy var surfaceView = FormSurfaceView(cornerRadius: cornerRadius)
 
@@ -288,6 +282,12 @@ final class BottomSheetActionView: UIView {
         stack.spacing = 12
         return stack
     }()
+
+    // MARK: - Constants
+    private let cornerRadius: CGFloat = 20
+    private let padding: CGFloat = 10
+    private let iconSize: CGFloat = 40
+    private let textInset: CGFloat = 16
 
     // MARK: - Properties
     private var rowLeading: Constraint?

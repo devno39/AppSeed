@@ -11,41 +11,49 @@ import SnapKit
 final class DatePickerViewController: UIViewController {
 
     // MARK: - UI
+    private lazy var wheelPicker: UIDatePicker = {
+        let picker = UIDatePicker()
+        picker.datePickerMode = .date
+        picker.preferredDatePickerStyle = .wheels
+        picker.locale = LanguageManager.shared.appLocale
+        picker.minimumDate = range.lowerBound
+        picker.maximumDate = range.upperBound
+        picker.date = initialDate ?? Date()
+        return picker
+    }()
+
     private lazy var calendarView: UICalendarView = {
         let view = UICalendarView()
         view.tintColor = Palette.palette1.color
         view.locale = .current
         view.delegate = self
         view.selectionBehavior = selection
+        view.availableDateRange = DateInterval(start: range.lowerBound, end: range.upperBound)
         return view
     }()
 
-    private lazy var pointerLabel: UILabel = {
-        let label = UILabel()
-        label.text = "👇"
-        label.font = .systemFont(ofSize: 20)
-        label.isHidden = true
-        return label
-    }()
-
     private lazy var doneButton: BaseButton = {
-        let button = BaseButton(style: .primary)
+        let button = BaseButton(style: .accent)
         button.setTitle(Localizable.ok, for: .normal)
-        button.isEnabled = false
+        button.isEnabled = style == .wheels
         button.addTarget(self, action: #selector(doneTapped), for: .touchUpInside)
         return button
     }()
 
     // MARK: - Properties
+    private let style: Style
     private let initialDate: Date?
+    private let range: ClosedRange<Date>
     private let onSelect: (Date) -> Void
     private lazy var selection = UICalendarSelectionSingleDate(delegate: self)
     private var selectedDate: Date?
-    private var wheelMonitorTimer: Timer?
 
     // MARK: - Init
-    init(date: Date? = nil, onSelect: @escaping (Date) -> Void) {
+    init(style: Style, date: Date? = nil, range: ClosedRange<Date> = .distantPast ... .distantFuture,
+         onSelect: @escaping (Date) -> Void) {
+        self.style = style
         self.initialDate = date
+        self.range = range
         self.onSelect = onSelect
         super.init(nibName: nil, bundle: nil)
     }
@@ -59,18 +67,9 @@ final class DatePickerViewController: UIViewController {
         super.viewDidLoad()
         view.backgroundColor = ColorBackground.backgroundPrimary.color
         draw()
-        preselectInitialDate()
-    }
-
-    override func viewDidAppear(_ animated: Bool) {
-        super.viewDidAppear(animated)
-        startWheelMonitor()
-    }
-
-    override func viewWillDisappear(_ animated: Bool) {
-        super.viewWillDisappear(animated)
-        wheelMonitorTimer?.invalidate()
-        wheelMonitorTimer = nil
+        if style == .calendar {
+            preselectInitialDate()
+        }
     }
 
     // MARK: - Private
@@ -84,49 +83,24 @@ final class DatePickerViewController: UIViewController {
 
     // MARK: - Actions
     @objc private func doneTapped() {
-        guard let date = selectedDate else { return }
+        let date = style == .wheels ? wheelPicker.date : selectedDate
+        guard let date else { return }
         onSelect(date)
         dismiss(animated: true)
     }
+}
 
-    // MARK: - Pointer
-    // UICalendarView embeds its month/year wheel privately; no public API exposes the state,
-    // so we scan the subview tree for UIPickerView (present → open, absent → closed).
-    private func startWheelMonitor() {
-        wheelMonitorTimer = Timer.scheduledTimer(withTimeInterval: 0.3, repeats: true) { [weak self] _ in
-            self?.updatePointerVisibility()
-        }
-    }
+// MARK: - Style
+extension DatePickerViewController {
+    enum Style {
+        case wheels
+        case calendar
 
-    private func updatePointerVisibility() {
-        let wheelOpen = findPickerView(in: calendarView) != nil
-        if wheelOpen && pointerLabel.isHidden {
-            pointerLabel.isHidden = false
-            startPointerWiggle()
-        } else if !wheelOpen && !pointerLabel.isHidden {
-            pointerLabel.layer.removeAllAnimations()
-            pointerLabel.transform = .identity
-            pointerLabel.isHidden = true
-        }
-    }
-
-    private func findPickerView(in view: UIView) -> UIPickerView? {
-        if let picker = view as? UIPickerView { return picker }
-        for sub in view.subviews {
-            if let found = findPickerView(in: sub) { return found }
-        }
-        return nil
-    }
-
-    private func startPointerWiggle() {
-        pointerLabel.layer.removeAllAnimations()
-        pointerLabel.transform = .identity
-        UIView.animate(
-            withDuration: 0.5,
-            delay: 0,
-            options: [.repeat, .autoreverse, .curveEaseInOut, .allowUserInteraction]
-        ) { [weak self] in
-            self?.pointerLabel.transform = CGAffineTransform(translationX: 0, y: 8)
+        var sheetHeight: CGFloat {
+            switch self {
+            case .wheels: 360
+            case .calendar: 480
+            }
         }
     }
 }
@@ -161,26 +135,30 @@ extension DatePickerViewController: UICalendarSelectionSingleDateDelegate {
 // MARK: - Draw
 extension DatePickerViewController {
     private func draw() {
-        view.addSubview(calendarView)
-        view.addSubview(pointerLabel)
         view.addSubview(doneButton)
-
-        calendarView.snp.makeConstraints {
-            $0.top.equalToSuperview().offset(20)
-            $0.leading.equalToSuperview().offset(16)
-            $0.trailing.equalToSuperview().offset(-16)
-            $0.bottom.lessThanOrEqualTo(doneButton.snp.top).offset(-16)
-        }
-        pointerLabel.snp.makeConstraints {
-            $0.leading.equalTo(calendarView.snp.leading).offset(20)
-            $0.bottom.equalTo(calendarView.snp.top).offset(12)
-        }
-
         doneButton.snp.makeConstraints {
             $0.leading.equalToSuperview().offset(16)
             $0.trailing.equalToSuperview().offset(-16)
             $0.bottom.equalTo(view.safeAreaLayoutGuide).offset(-16)
             $0.height.equalTo(50)
+        }
+
+        switch style {
+        case .wheels:
+            view.addSubview(wheelPicker)
+            wheelPicker.snp.makeConstraints {
+                $0.top.equalToSuperview().offset(24)
+                $0.leading.trailing.equalToSuperview().inset(16)
+                $0.bottom.equalTo(doneButton.snp.top).offset(-16)
+            }
+        case .calendar:
+            view.addSubview(calendarView)
+            calendarView.snp.makeConstraints {
+                $0.top.equalToSuperview().offset(20)
+                $0.leading.equalToSuperview().offset(16)
+                $0.trailing.equalToSuperview().offset(-16)
+                $0.bottom.lessThanOrEqualTo(doneButton.snp.top).offset(-16)
+            }
         }
     }
 }

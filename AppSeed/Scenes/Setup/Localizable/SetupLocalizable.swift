@@ -14,7 +14,6 @@ enum SetupLocalizable {
 
     static var title: String { localized("title") }
     static var subtitle: String { localized("subtitle") }
-    static var name_label: String { localized("name_label") }
     static var name_placeholder: String { localized("name_placeholder") }
     static var birthday_label: String { localized("birthday_label") }
     static var birthday_placeholder: String { localized("birthday_placeholder") }

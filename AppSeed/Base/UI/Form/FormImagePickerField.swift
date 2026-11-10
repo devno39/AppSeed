@@ -13,19 +13,10 @@ final class FormImagePickerField: UIView {
     // MARK: - UI
     private lazy var containerView: UIView = {
         let view = UIView()
-        view.backgroundColor = ColorBackground.backgroundSecondary.color
-        view.layer.cornerRadius = 16
+        view.layer.cornerRadius = FormHeroCard.innerCornerRadius
+        view.layer.cornerCurve = .continuous
         view.layer.masksToBounds = true
         return view
-    }()
-
-    private lazy var dashedBorder: CAShapeLayer = {
-        let layer = CAShapeLayer()
-        layer.strokeColor = ColorBackground.backgroundBorder.color.cgColor
-        layer.fillColor = nil
-        layer.lineDashPattern = [8, 6]
-        layer.lineWidth = 2
-        return layer
     }()
 
     private lazy var placeholderStack: UIStackView = {
@@ -81,12 +72,6 @@ final class FormImagePickerField: UIView {
         fatalError("init(coder:) has not been implemented")
     }
 
-    override func layoutSubviews() {
-        super.layoutSubviews()
-        dashedBorder.path = UIBezierPath(roundedRect: containerView.bounds, cornerRadius: 16).cgPath
-        dashedBorder.frame = containerView.bounds
-    }
-
     // MARK: - Public
     func setImage(_ image: UIImage) {
         cropImageView.setImage(image)
@@ -121,7 +106,6 @@ final class FormImagePickerField: UIView {
     private func revealCropView() {
         cropImageView.isHidden = false
         placeholderStack.isHidden = true
-        dashedBorder.isHidden = true
     }
 }
 
@@ -139,7 +123,9 @@ extension FormImagePickerField: UIGestureRecognizerDelegate {
 extension FormImagePickerField {
     private func draw() {
         addSubview(containerView)
-        containerView.layer.addSublayer(dashedBorder)
+        let glass = FormGlassView(cornerRadius: FormHeroCard.innerCornerRadius)
+        containerView.addSubview(glass)
+        glass.snp.makeConstraints { $0.edges.equalToSuperview() }
         containerView.addSubview(cropImageView)
         containerView.addSubview(placeholderStack)
 

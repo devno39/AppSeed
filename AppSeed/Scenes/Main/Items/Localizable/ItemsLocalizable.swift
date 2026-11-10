@@ -23,10 +23,7 @@ enum ItemsLocalizable {
     // MARK: - Add Sheet
     static var add_title: String { localized("add_title") }
     static var add_save: String { localized("add_save") }
-    static var add_name: String { localized("add_name") }
     static var add_name_placeholder: String { localized("add_name_placeholder") }
-    static var add_emoji: String { localized("add_emoji") }
-    static var add_note: String { localized("add_note") }
     static var add_note_placeholder: String { localized("add_note_placeholder") }
 
     // MARK: - Actions

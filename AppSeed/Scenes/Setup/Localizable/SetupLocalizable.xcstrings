@@ -35,23 +35,6 @@
         }
       }
     },
-    "name_label": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Name"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "İsim"
-          }
-        }
-      }
-    },
     "name_placeholder": {
       "extractionState": "manual",
       "localizations": {

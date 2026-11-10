@@ -15,12 +15,7 @@ final class EditProfileSheetViewController: FormBottomSheetViewController<EditPr
         FormImagePickerField(buttonTitle: ProfileLocalizable.edit_photo, compact: true)
     }()
 
-    private lazy var nameField: FormTextField = {
-        FormTextField(
-            title: ProfileLocalizable.edit_name,
-            placeholder: ProfileLocalizable.edit_name_placeholder
-        )
-    }()
+    private lazy var heroCard = FormHeroCard(header: imagePickerField, placeholder: ProfileLocalizable.edit_name_placeholder)
 
     private lazy var birthDateField: FormDatePickerField = {
         FormDatePickerField(
@@ -65,7 +60,7 @@ final class EditProfileSheetViewController: FormBottomSheetViewController<EditPr
             self.viewModel?.image = cropped
         }
 
-        nameField.onTextChange = { [weak self] text in
+        heroCard.onTitleChange = { [weak self] text in
             self?.viewModel?.displayName = text
         }
 
@@ -78,9 +73,8 @@ final class EditProfileSheetViewController: FormBottomSheetViewController<EditPr
 
     // MARK: - Private
     private func setupForm() {
-        addFormItem(imagePickerField)
-        addFormItem(nameField)
-        addFormItem(birthDateField)
+        addFormItem(heroCard)
+        addFormItem(FormGroupView(rows: [birthDateField]))
     }
 
     private func prefillData() {
@@ -90,7 +84,7 @@ final class EditProfileSheetViewController: FormBottomSheetViewController<EditPr
 
         let name = viewModel?.displayName ?? ""
         if !name.isEmpty {
-            nameField.setText(name)
+            heroCard.setTitle(name)
         }
 
         viewModel?.saveInitialState()

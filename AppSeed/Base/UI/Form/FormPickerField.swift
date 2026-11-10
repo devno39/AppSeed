@@ -8,9 +8,8 @@
 import UIKit
 import SnapKit
 
-// One chooser row for forms: small header above, icon on the leading edge, current value
-// + chevron trailing, the whole row tappable. Options and time share the same anatomy and
-// open the same PickerSheetViewController chrome.
+// One chooser row: name and symbol on the leading edge, current value trailing, the whole row
+// tappable. Options and time open the same PickerSheetViewController. Place it in a FormGroupView.
 final class FormPickerField: UIView {
 
     // MARK: - Content
@@ -20,50 +19,19 @@ final class FormPickerField: UIView {
     }
 
     // MARK: - UI
-    private lazy var containerView: UIView = {
-        let view = UIView()
-        view.backgroundColor = ColorBackground.backgroundSecondary.color
-        view.layer.cornerRadius = 12
-        view.layer.masksToBounds = true
-        let tap = UITapGestureRecognizer(target: self, action: #selector(containerTapped))
-        view.addGestureRecognizer(tap)
-        return view
-    }()
-
-    private lazy var headerLabel: BaseLabel = {
-        let label = BaseLabel(fontSize: 13, fontWeight: .semibold, textColor: ColorText.textSecondary.color)
-        return label
-    }()
-
-    private lazy var iconView: UIImageView = {
-        let view = UIImageView()
-        view.contentMode = .scaleAspectFit
-        view.tintColor = ColorText.textSecondary.color
-        view.isUserInteractionEnabled = false
-        return view
-    }()
-
-    private lazy var valueLabel: BaseLabel = {
-        let label = BaseLabel(fontSize: 15, fontWeight: .medium, textColor: ColorText.textSecondary.color)
-        label.isUserInteractionEnabled = false
-        return label
-    }()
-
-    private lazy var chevronView: UIImageView = {
-        let view = UIImageView()
-        view.contentMode = .scaleAspectFit
-        view.tintColor = ColorText.textSecondary.color
-        view.isUserInteractionEnabled = false
-        view.image = UIImage(systemName: Symbols.chevron_up_chevron_down.symbolName)?
-            .applyingSymbolConfiguration(.init(pointSize: 11, weight: .semibold))
+    private lazy var rowView: FormRowView = {
+        let view = FormRowView(symbol: icon, title: header)
+        view.onTap = { [weak self] in self?.presentPicker() }
         return view
     }()
 
     // MARK: - Properties
     private let content: Content
+    private let header: String
     private let icon: String
     private var options: [String]
     private(set) var selectedIndex: Int
+    private let emptyIndex: Int?
     private var minutesFromMidnight: Int
 
     // MARK: - Closure
@@ -71,26 +39,28 @@ final class FormPickerField: UIView {
     var onTimeChange: AnyClosure<Int>?
 
     // MARK: - Init
-    init(header: String, icon: String, options: [String], selectedIndex: Int) {
+    init(header: String, icon: String, options: [String], selectedIndex: Int, emptyIndex: Int? = nil) {
         self.content = .options
+        self.emptyIndex = emptyIndex
+        self.header = header
         self.icon = icon
         self.options = options
         self.selectedIndex = max(0, min(selectedIndex, options.count - 1))
         self.minutesFromMidnight = 0
         super.init(frame: .zero)
-        headerLabel.text = header
         draw()
         updateValueLabel()
     }
 
     init(header: String, icon: String, minutesFromMidnight: Int) {
         self.content = .time
+        self.emptyIndex = nil
+        self.header = header
         self.icon = icon
         self.options = []
         self.selectedIndex = 0
         self.minutesFromMidnight = minutesFromMidnight
         super.init(frame: .zero)
-        headerLabel.text = header
         draw()
         updateValueLabel()
     }
@@ -118,7 +88,7 @@ final class FormPickerField: UIView {
     }
 
     // MARK: - Actions
-    @objc private func containerTapped() {
+    private func presentPicker() {
         guard let vc = findViewController() else { return }
 
         let mode: PickerSheetViewController.Mode = switch content {
@@ -154,7 +124,8 @@ final class FormPickerField: UIView {
     private func updateValueLabel() {
         switch content {
         case .options:
-            valueLabel.text = options.indices.contains(selectedIndex) ? options[selectedIndex] : nil
+            rowView.setValue(options.indices.contains(selectedIndex) ? options[selectedIndex] : nil,
+                             isPlaceholder: selectedIndex == emptyIndex)
         case .time:
             var components = DateComponents()
             components.hour = minutesFromMidnight / 60
@@ -163,7 +134,7 @@ final class FormPickerField: UIView {
             let formatter = DateFormatter()
             formatter.locale = .current
             formatter.timeStyle = .short
-            valueLabel.text = formatter.string(from: date)
+            rowView.setValue(formatter.string(from: date))
         }
     }
 
@@ -180,40 +151,7 @@ final class FormPickerField: UIView {
 // MARK: - Draw
 extension FormPickerField {
     private func draw() {
-        addSubview(headerLabel)
-        addSubview(containerView)
-        containerView.addSubview(iconView)
-        containerView.addSubview(valueLabel)
-        containerView.addSubview(chevronView)
-
-        iconView.image = UIImage(systemName: icon)?
-            .applyingSymbolConfiguration(.init(pointSize: 16, weight: .medium))
-
-        headerLabel.snp.makeConstraints {
-            $0.top.leading.trailing.equalToSuperview()
-        }
-
-        containerView.snp.makeConstraints {
-            $0.top.equalTo(headerLabel.snp.bottom).offset(8)
-            $0.leading.trailing.bottom.equalToSuperview()
-            $0.height.greaterThanOrEqualTo(48)
-        }
-
-        iconView.snp.makeConstraints {
-            $0.leading.equalToSuperview().offset(16)
-            $0.centerY.equalToSuperview()
-            $0.width.height.equalTo(20)
-        }
-
-        chevronView.snp.makeConstraints {
-            $0.trailing.equalToSuperview().offset(-16)
-            $0.centerY.equalToSuperview()
-        }
-
-        valueLabel.snp.makeConstraints {
-            $0.trailing.equalTo(chevronView.snp.leading).offset(-4)
-            $0.centerY.equalToSuperview()
-            $0.leading.greaterThanOrEqualTo(iconView.snp.trailing).offset(12)
-        }
+        addSubview(rowView)
+        rowView.snp.makeConstraints { $0.edges.equalToSuperview() }
     }
 }

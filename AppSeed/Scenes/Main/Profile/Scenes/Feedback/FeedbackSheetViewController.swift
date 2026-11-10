@@ -10,12 +10,7 @@ import UIKit
 final class FeedbackSheetViewController: FormBottomSheetViewController<FeedbackSheetViewModel, FeedbackSheetRouter> {
 
     // MARK: - UI
-    private lazy var feedbackField: FormTextView = {
-        FormTextView(
-            title: ProfileLocalizable.feedback_message_title,
-            placeholder: ProfileLocalizable.feedback_message_placeholder
-        )
-    }()
+    private lazy var feedbackField = FormTextView(placeholder: ProfileLocalizable.feedback_message_placeholder)
 
     // MARK: - Prepare
     override func prepare() {

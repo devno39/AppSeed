@@ -11,11 +11,6 @@ import SnapKit
 final class FormTextView: UIView {
 
     // MARK: - UI
-    private lazy var titleLabel: BaseLabel = {
-        let label = BaseLabel(fontSize: 13, fontWeight: .semibold, textColor: ColorText.textSecondary.color)
-        return label
-    }()
-
     private lazy var textView: UITextView = {
         let view = UITextView()
         if let descriptor = UIFont.systemFont(ofSize: 16, weight: .regular).fontDescriptor.withDesign(.rounded) {
@@ -25,10 +20,8 @@ final class FormTextView: UIView {
         }
         view.textColor = ColorText.textPrimary.color
         view.tintColor = Palette.palette1.color
-        view.backgroundColor = ColorBackground.backgroundSecondary.color
-        view.layer.cornerRadius = 12
-        view.layer.masksToBounds = true
-        view.textContainerInset = UIEdgeInsets(top: 12, left: 12, bottom: 12, right: 12)
+        view.backgroundColor = .clear
+        view.textContainer.lineFragmentPadding = 0
         view.delegate = self
         view.isScrollEnabled = false
         view.inputAccessoryView = KeyboardDoneAccessory { [weak view] in
@@ -37,25 +30,29 @@ final class FormTextView: UIView {
         return view
     }()
 
+    private lazy var backgroundView: UIView = isInCard
+        ? FormGlassView(cornerRadius: FormHeroCard.innerCornerRadius)
+        : FormSurfaceView(tone: .control)
+
     private lazy var placeholderLabel: BaseLabel = {
-        let label = BaseLabel(fontSize: 16, fontWeight: .regular, textColor: ColorText.textSecondary.color.withAlphaComponent(0.5))
+        let label = BaseLabel(fontSize: 16, fontWeight: .regular, textColor: ColorText.textSecondary.color.withAlphaComponent(0.6))
         label.isUserInteractionEnabled = false
         return label
     }()
 
+    // MARK: - Constants
+    private let textInset: CGFloat = 12
+
     // MARK: - Properties
-    private let placeholderText: String
-    private let showsToolbar: Bool
+    private let isInCard: Bool
 
     // MARK: - Closure
     var onTextChange: AnyClosure<String>?
 
     // MARK: - Init
-    init(title: String, placeholder: String = "", showsToolbar: Bool = false) {
-        self.placeholderText = placeholder
-        self.showsToolbar = showsToolbar
+    init(placeholder: String = "", isInCard: Bool = false, showsToolbar: Bool = false) {
+        self.isInCard = isInCard
         super.init(frame: .zero)
-        titleLabel.text = title
         placeholderLabel.text = placeholder
         if !showsToolbar {
             textView.inputAccessoryView = nil
@@ -93,26 +90,19 @@ extension FormTextView: PaletteUpdatable {
 // MARK: - Draw
 extension FormTextView {
     private func draw() {
-        addSubview(titleLabel)
+        textView.textContainerInset = UIEdgeInsets(top: textInset, left: textInset, bottom: textInset, right: textInset)
+        addSubview(backgroundView)
         addSubview(textView)
+        backgroundView.snp.makeConstraints { $0.edges.equalToSuperview() }
         textView.addSubview(placeholderLabel)
 
-        titleLabel.snp.makeConstraints {
-            $0.top.equalToSuperview()
-            $0.leading.trailing.equalToSuperview()
-        }
-
         textView.snp.makeConstraints {
-            $0.top.equalTo(titleLabel.snp.bottom).offset(8)
-            $0.leading.trailing.equalToSuperview()
+            $0.edges.equalToSuperview()
             $0.height.greaterThanOrEqualTo(80)
-            $0.bottom.equalToSuperview()
         }
-
         placeholderLabel.snp.makeConstraints {
-            $0.top.equalToSuperview().offset(12)
-            $0.leading.equalToSuperview().offset(16)
-            $0.trailing.equalToSuperview().offset(-16)
+            $0.top.leading.equalToSuperview().offset(textInset)
+            $0.width.equalToSuperview().offset(-textInset * 2)
         }
     }
 }
